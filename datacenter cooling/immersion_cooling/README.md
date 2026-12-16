@@ -24,7 +24,8 @@
 
 ![ML Diagnostics and 3D Thermal Surface](python_visuals/outputs/fig_05_ml_diagnostics_and_3d_surface.png)
 
-> **Interactive Dashboard:** Open [`python_visuals/outputs/immersion_interactive_dashboard.html`](python_visuals/outputs/immersion_interactive_dashboard.html) in any browser for interactive zooming, hovering, and a rotatable 3D thermal operating surface $T_j(Q_{\text{IT}}, \dot{m})$.
+> **Interactive Web Workbench (Unslopped UI):** Open [`web_app/index.html`](web_app/index.html) in any browser for the live 6-stage tank & CDU convection animation, real-time in-browser RK2 ML + PID simulator (adjust `Kp`, `Ki`, `Kd`, `Tb setpoint`, `IT load`, fluid type, and ML toggle live), and comparative 24-hour charts.
+> **Interactive Plotly 3D Dashboard:** Open [`python_visuals/outputs/immersion_interactive_dashboard.html`](python_visuals/outputs/immersion_interactive_dashboard.html) for the rotatable 3D thermal operating surface $T_j(Q_{\text{IT}}, \dot{m})$.
 
 ---
 

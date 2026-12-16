@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Immersion Cooling Workbench — ML + PID Thermal Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Graphite Dark Neutral Ramp (unslop tokens) */
+      --bg-sidebar: #0f0f10;
+      --bg-page: #141415;
+      --bg-card: #19191b;
+      --bg-raised: #232325;
+      --bg-hover: #2a2a2d;
+      --hairline: rgba(237, 237, 237, 0.08);
+      --hairline-strong: rgba(237, 237, 237, 0.14);
+
+      /* Three Text Roles */
+      --text-primary: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+
+      /* Single Chrome Accent + Toned Semantics */
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --positive: #4cc38a;
+      --negative: #e5484d;
+      --amber: #d99b38;
+
+      /* Typography */
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      /* Radius Scale */
+      --r-key: 4px;
+      --r-ctrl: 8px;
+      --r-card: 12px;
+      --r-panel: 16px;
+
+      /* Motion */
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --t-fast: 150ms;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* App Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 272px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background-color: var(--bg-sidebar);
+      border-right: 1px solid var(--hairline);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 4px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background-color: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .brand-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .side-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .side-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-item {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid transparent;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 13px;
+      text-align: left;
+      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+    }
+
+    .nav-item:hover {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .nav-item.active {
+      background-color: var(--bg-raised);
+      border-color: var(--hairline-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .nav-left svg {
+      width: 16px;
+      height: 16px;
+      stroke-width: 1.5;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .nav-item.active .nav-left svg {
+      color: var(--accent);
+    }
+
+    .keycap {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1;
+      padding: 3px 5px;
+      border-radius: var(--r-key);
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text-muted);
+    }
+
+    /* Controls in Sidebar */
+    .ctrl-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-card);
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+
+    .ctrl-name {
+      color: var(--text-secondary);
+    }
+
+    .ctrl-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--bg-raised);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--bg-sidebar);
+      transition: transform var(--t-fast) var(--ease);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(0.92);
+    }
+
+    .seg-control {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-ctrl);
+    }
+
+    .seg-btn {
+      height: 28px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+    }
+
+    .seg-btn:hover { color: var(--text-primary); }
+
+    .seg-btn.active {
+      background-color: var(--bg-raised);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-ctrl);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-label {
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+
+    .toggle-pill {
+      width: 34px;
+      height: 20px;
+      border-radius: 10px;
+      background-color: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      position: relative;
+      transition: background-color var(--t-fast) var(--ease);
+    }
+
+    .toggle-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background-color: var(--text-secondary);
+      transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+    }
+
+    .toggle-row[aria-checked="true"] .toggle-pill {
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .toggle-row[aria-checked="true"] .toggle-pill::after {
+      transform: translateX(14px);
+      background-color: #ffffff;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid var(--hairline-strong);
+      background-color: var(--bg-raised);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+    }
+
+    .btn:hover { background-color: var(--bg-hover); }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background-color: var(--text-primary);
+      color: #141415;
+      border-color: transparent;
+    }
+
+    .btn-primary:hover { background-color: #dcdcdc; }
+
+    /* Main Workspace */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      height: 56px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background-color: var(--bg-page);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .page-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Signature Detail: Live Status Dot + Monospace Thermal Readout */
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: var(--r-ctrl);
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      color: var(--text-primary);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--positive);
+    }
+
+    .status-dot.trip { background-color: var(--negative); }
+
+    .content {
+      padding: 24px 28px 40px;
+      max-width: 1480px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Compact Numeric KPI Strip (Numbers Only — Unslop Rule) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-card);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+
+    .kpi-delta {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .kpi-delta.good { color: var(--positive); }
+    .kpi-delta.warn { color: var(--negative); }
+
+    /* Panel Container */
+    .panel {
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-panel);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .panel-caption {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Stage Stepper Bar */
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .step-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid var(--hairline);
+      background-color: var(--bg-page);
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+    }
+
+    .step-btn:hover { color: var(--text-primary); border-color: var(--hairline-strong); }
+
+    .step-btn.active {
+      background-color: var(--bg-raised);
+      border-color: var(--accent);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .step-btn.active .step-num { color: var(--accent); }
+
+    /* Moment 1: Live Tank Cross-Section Canvas + Stage Notes */
+    .tank-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .canvas-frame {
+      background-color: #101215;
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-card);
+      overflow: hidden;
+      position: relative;
+      min-height: 380px;
+    }
+
+    canvas#tankCanvas {
+      display: block;
+      width: 100%;
+      height: 390px;
+    }
+
+    .stage-rail {
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-card);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .stage-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .stage-heading {
+      margin: 6px 0 8px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+
+    .stage-body {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .spec-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .spec-k { color: var(--text-muted); }
+    .spec-v {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    /* Moment 2: Asymmetric 2/3 Hero Chart + 1/3 Telemetry/Comparison Rail */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .chart-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+    }
+
+    .tab-btn:hover { color: var(--text-primary); background-color: var(--bg-page); }
+
+    .tab-btn.active {
+      background-color: var(--bg-raised);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    canvas#chartCanvas {
+      display: block;
+      width: 100%;
+      height: 320px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .leg-swatch {
+      width: 12px;
+      height: 2px;
+      border-radius: 1px;
+    }
+
+    /* Comparison Table (Right Rail) */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .data-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .data-table th.num, .data-table td.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .data-table td {
+      padding: 10px 6px;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--text-secondary);
+    }
+
+    .data-table tr.highlight td {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .data-table tr:last-child td { border-bottom: none; }
+
+    .bar-track {
+      height: 5px;
+      border-radius: 3px;
+      background-color: var(--bg-raised);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      background-color: var(--accent);
+    }
+
+    .fluid-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .foot-credit {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    @media (max-width: 1120px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--hairline); }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .tank-layout, .analytics-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="8" y1="8" x2="8" y2="16" />
+            <line x1="12" y1="8" x2="12" y2="16" />
+            <line x1="16" y1="8" x2="16" y2="16" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Immersion Tank</div>
+          <div class="brand-meta">42U · 40–65 kW · ML + PID</div>
+        </div>
+      </div>
+
+      <div class="side-group">
+        <div class="side-label">Dielectric fluid</div>
+        <div class="seg-control" id="fluidSeg" role="radiogroup" aria-label="Dielectric fluid">
+          <button class="seg-btn active" data-fluid="EC100">EC-100</button>
+          <button class="seg-btn" data-fluid="MineralOil">Mineral oil</button>
+          <button class="seg-btn" data-fluid="Novec7100">Novec 7100</button>
+        </div>
+      </div>
+
+      <div class="side-group">
+        <div class="side-label">Controller parameters</div>
+        <div class="ctrl-stack">
+          <div class="toggle-row" id="mlToggle" role="switch" aria-checked="true" tabindex="0">
+            <span class="toggle-label">ML feedforward layer</span>
+            <span class="toggle-pill" aria-hidden="true"></span>
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-head">
+              <span class="ctrl-name">Rack IT load</span>
+              <span class="ctrl-val" id="valLoad">45 kW</span>
+            </div>
+            <input type="range" id="slLoad" min="15" max="65" step="1" value="45" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-head">
+              <span class="ctrl-name">Bath setpoint Tb</span>
+              <span class="ctrl-val" id="valSp">40.0 °C</span>
+            </div>
+            <input type="range" id="slSp" min="34" max="46" step="0.5" value="40" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-head">
+              <span class="ctrl-name">Proportional gain Kp</span>
+              <span class="ctrl-val" id="valKp">0.28</span>
+            </div>
+            <input type="range" id="slKp" min="0.05" max="0.80" step="0.01" value="0.28" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-head">
+              <span class="ctrl-name">Integral gain Ki</span>
+              <span class="ctrl-val" id="valKi">0.0018</span>
+            </div>
+            <input type="range" id="slKi" min="0.0002" max="0.0050" step="0.0001" value="0.0018" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-head">
+              <span class="ctrl-name">Derivative gain Kd</span>
+              <span class="ctrl-val" id="valKd">8.5</span>
+            </div>
+            <input type="range" id="slKd" min="0" max="20" step="0.5" value="8.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="side-group">
+        <div class="side-label">Simulation playback</div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnPlay">Pause</button>
+          <button class="btn" id="btnReset">Reset</button>
+        </div>
+      </div>
+
+      <div class="side-group">
+        <div class="side-label">Shortcuts</div>
+        <div class="nav-list">
+          <div class="nav-item" style="cursor:default">
+            <span class="nav-left">Build stage 1–6</span>
+            <span class="keycap">1–6</span>
+          </div>
+          <div class="nav-item" style="cursor:default">
+            <span class="nav-left">Toggle ML layer</span>
+            <span class="keycap">M</span>
+          </div>
+          <div class="nav-item" style="cursor:default">
+            <span class="nav-left">Play or pause flow</span>
+            <span class="keycap">Space</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <header class="topbar">
+        <div class="page-title-wrap">
+          <h1 class="page-title">Data center immersion cooling</h1>
+          <span class="page-subtitle">Coupled 3-state plant · 24-hour AI workload</span>
+        </div>
+        <div class="status-strip">
+          <span id="topClock">t = 13.5 h</span>
+          <span class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">Nominal · 39.8 °C</span>
+          </span>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- 4 Compact Numeric KPI Cards -->
+        <section class="kpi-grid" aria-label="Key thermal and energy metrics">
+          <div class="kpi-card">
+            <span class="kpi-label">Peak silicon junction Tj</span>
+            <span class="kpi-value" id="kpiTj">66.9 °C</span>
+            <span class="kpi-delta good" id="kpiTjDelta">-6.0 °C vs fixed flow</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Peak dielectric bath Tb</span>
+            <span class="kpi-value" id="kpiTb">46.9 °C</span>
+            <span class="kpi-delta good" id="kpiTbDelta">-4.4 °C vs fixed flow</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Daily cooling energy</span>
+            <span class="kpi-value" id="kpiKwh">63.7 kWh</span>
+            <span class="kpi-delta good" id="kpiKwhDelta">-8.5% vs fixed flow</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Mean facility PUE</span>
+            <span class="kpi-value" id="kpiPue">1.079</span>
+            <span class="kpi-delta" id="kpiIae">IAE 12.9 °C·h · 0 trips</span>
+          </div>
+        </section>
+
+        <!-- Moment 1: Live Tank Assembly & Convection Cross-Section -->
+        <section class="panel" aria-label="Interactive tank cross-section">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Physical assembly and live dielectric loop</h2>
+              <div class="panel-caption">Step through how the tank, CDU heat exchanger, sensors, and ML + PID loop are built</div>
+            </div>
+            <div class="stepper" id="stepper" role="tablist" aria-label="Build stages">
+              <button class="step-btn" data-stage="1"><span class="step-num">1</span>Tank</button>
+              <button class="step-btn" data-stage="2"><span class="step-num">2</span>Fluid</button>
+              <button class="step-btn" data-stage="3"><span class="step-num">3</span>Blades</button>
+              <button class="step-btn" data-stage="4"><span class="step-num">4</span>CDU</button>
+              <button class="step-btn" data-stage="5"><span class="step-num">5</span>Safety</button>
+              <button class="step-btn active" data-stage="6"><span class="step-num">6</span>ML + PID</button>
+            </div>
+          </div>
+
+          <div class="tank-layout">
+            <div class="canvas-frame">
+              <canvas id="tankCanvas"></canvas>
+            </div>
+
+            <div class="stage-rail">
+              <div>
+                <div class="stage-eyebrow" id="stageEyebrow">Stage 6 of 6</div>
+                <h3 class="stage-heading" id="stageHeading">Live ML predictive layer and PID control</h3>
+                <p class="stage-body" id="stageBody">
+                  A 10-minute lookahead neural layer estimates upcoming AI workload surges and sets feedforward CDU flow m_ff, while the anti-windup PID trims residual bath error around 40.0 °C.
+                </p>
+              </div>
+              <div class="spec-list">
+                <div class="spec-row"><span class="spec-k">Silicon die Tj</span><span class="spec-v" id="specTj">62.4 °C</span></div>
+                <div class="spec-row"><span class="spec-k">Bulk bath Tb</span><span class="spec-v" id="specTb">39.8 °C</span></div>
+                <div class="spec-row"><span class="spec-k">CDU pump flow</span><span class="spec-v" id="specFlow">1.74 kg/s</span></div>
+                <div class="spec-row"><span class="spec-k">Volumetric heat cap</span><span class="spec-v" id="specCap">1,742 kJ/m³K</span></div>
+                <div class="spec-row"><span class="spec-k">Interlock threshold</span><span class="spec-v">Tj 82 °C · Tb 52 °C</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Moment 2: Wide 2/3 Hero Chart + 1/3 Telemetry & Fluid Comparison Rail -->
+        <section class="analytics-grid" aria-label="24-hour closed-loop performance">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title" id="chartTitle">Dielectric bath temperature regulation (24 h)</h2>
+                <div class="panel-caption" id="chartCaption">Recomputed live via RK2 integration of the 3-state ODE plant</div>
+              </div>
+              <div class="chart-tabs" id="chartTabs" role="tablist">
+                <button class="tab-btn active" data-tab="tb">Bath Tb</button>
+                <button class="tab-btn" data-tab="tj">Silicon Tj</button>
+                <button class="tab-btn" data-tab="flow">Pump flow</button>
+                <button class="tab-btn" data-tab="pue">PUE</button>
+                <button class="tab-btn" data-tab="air">Air vs immersion</button>
+              </div>
+            </div>
+
+            <canvas id="chartCanvas"></canvas>
+
+            <div class="legend-row" id="chartLegend"></div>
+          </div>
+
+          <div class="panel">
+            <div>
+              <h2 class="panel-title">Controller benchmark</h2>
+              <div class="panel-caption">24-hour AI burst scenario (up to 64 kW)</div>
+            </div>
+
+            <table class="data-table" id="kpiTable">
+              <thead>
+                <tr>
+                  <th>Strategy</th>
+                  <th class="num">Peak Tj</th>
+                  <th class="num">IAE</th>
+                  <th class="num">kWh</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+
+            <div class="fluid-bars">
+              <div class="side-label" style="padding:0">Heat capacity vs air (volumetric)</div>
+              <div>
+                <div class="spec-row"><span class="spec-k">Novec 7100 (2-phase)</span><span class="spec-v">1,786 kJ/m³K</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+              </div>
+              <div>
+                <div class="spec-row"><span class="spec-k">EC-100 hydrocarbon</span><span class="spec-v">1,742 kJ/m³K</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:97%;background:#7c8594"></div></div>
+              </div>
+              <div>
+                <div class="spec-row"><span class="spec-k">Mineral oil</span><span class="spec-v">1,658 kJ/m³K</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:92%;background:#5a606c"></div></div>
+              </div>
+              <div>
+                <div class="spec-row"><span class="spec-k">Air (Zenodo baseline)</span><span class="spec-v">1.19 kJ/m³K</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:2%;background:#5a606c"></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <footer class="foot-credit">
+          <span>EL 5th Sem · Data Center Immersion Cooling (MATLAB, Simulink, R & Python suite)</span>
+          <span>Synthetic 3-state physics model · Air comparison uses measured Zenodo rack exhaust data</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Unified Physical Parameters (Matches MATLAB, Simulink, R, and Python)
+    // =========================================================================
+    const FLUIDS = {
+      EC100:      { label: "EC-100 Hydrocarbon", rho: 810,  cp: 2150, h0: 650,  boil: false, Tboil: 260, cold: [59,130,246], hot: [229,115,65] },
+      MineralOil: { label: "Mineral Oil",        rho: 850,  cp: 1950, h0: 480,  boil: false, Tboil: 280, cold: [120,130,165], hot: [229,95,77] },
+      Novec7100:  { label: "Novec 7100 (2-Ph)",  rho: 1510, cp: 1183, h0: 2800, boil: true,  Tboil: 61,  cold: [76,195,138], hot: [217,155,56] }
+    };
+
+    // Measured Zenodo air-cooled rack exhaust data (from repo results/tables/rack_exhaust_comparison.csv)
+    const ZENODO_AIR = {
+      rackU:   [20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42],
+      prevC:   [24.2, 24.7, 24.5, 23.6, 24.9, 24.2, 25.3, 32.2, 31.6, 33.1, 28.3, 28.6],
+      retroC:  [23.9, 24.7, 24.4, 23.9, 25.3, 24.5, 27.1, 35.1, 34.1, 34.1, 31.6, 30.1],
+      imm40kW: [38.8, 39.0, 39.1, 39.3, 39.4, 39.6, 39.8, 39.9, 40.1, 40.2, 40.4, 40.6]
+    };
+
+    const STAGES = [
+      { n: 1, title: "Insulated stainless tank and leak tray",
+        body: "Fabricate a 304 stainless-steel tank (1.40 m × 0.70 m × 0.85 m) wrapped in 35 mm polyurethane insulation with EPDM seals, an overflow weir, and a secondary spill tray." },
+      { n: 2, title: "Bottom manifold and dielectric fluid fill",
+        body: "Mount a perforated bottom diffuser manifold for laminar upward distribution and fill the tank with 650 L of non-conductive dielectric coolant (>1,400× the volumetric heat capacity of air)." },
+      { n: 3, title: "Vertical submerged AI and GPU blades",
+        body: "Strip server chassis fans (eliminating ~12% internal fan draw), install immersion-safe thermal interface pads, and lower 8 high-density blades vertically into the bath." },
+      { n: 4, title: "External CDU pump and plate heat exchanger",
+        body: "Plumb hot overflow dielectric through a variable-speed centrifugal pump into a 316L brazed plate heat exchanger (UA = 6.5 kW/K) rejecting heat to the facility dry cooler." },
+      { n: 5, title: "Telemetry array and hard safety interlock",
+        body: "Install Pt100 RTD sensors (Tj, Tb, Thx, Tamb), a Coriolis flowmeter, and a deterministic safety relay that forces maximum pump flow (2.50 kg/s) if Tj >= 82 °C or Tb >= 52 °C." },
+      { n: 6, title: "Live ML predictive layer and PID control",
+        body: "A 10-minute lookahead neural layer estimates upcoming AI workload surges and sets feedforward CDU flow m_ff, while the anti-windup PID trims residual bath error around the setpoint." }
+    ];
+
+    const state = {
+      fluid: "EC100",
+      stage: 6,
+      tab: "tb",
+      loadKw: 45,
+      sp: 40.0,
+      kp: 0.28,
+      ki: 0.0018,
+      kd: 8.5,
+      useMl: true,
+      playing: true,
+      simData: null,
+      clockIdx: 0
+    };
+
+    // =========================================================================
+    // 2. Real-Time Coupled 3-State RK2 ODE Solver (24 Hours)
+    // =========================================================================
+    function runSimulation() {
+      const f = FLUIDS[state.fluid];
+      const dt = 30.0; // 30s step -> 2,881 points (instant <3ms in browser)
+      const N = Math.floor(24 * 3600 / dt) + 1;
+      const tHr = new Float64Array(N);
+      const Qit = new Float64Array(N);
+      const Qpred = new Float64Array(N);
+      const Tamb = new Float64Array(N);
+
+      const Qnom = 40000.0;
+      const scale = state.loadKw / 45.0;
+
+      for (let i = 0; i < N; i++) {
+        const h = (i * dt) / 3600.0;
+        tHr[i] = h;
+        const diu = 0.62 + 0.20 * Math.sin(2 * Math.PI * (h - 8) / 24) + 0.07 * Math.sin(2 * Math.PI * (h - 16) / 12);
+        const s1 = 0.48 * Math.exp(-0.5 * Math.pow((h - 5.5) / 0.55, 2));
+        const s2 = 0.62 * Math.exp(-0.5 * Math.pow((h - 13.5) / 0.70, 2));
+        const s3 = 0.55 * Math.exp(-0.5 * Math.pow((h - 20.0) / 0.50, 2));
+        const bst = (h >= 13.0 && h <= 14.2) ? 0.25 : 0.0;
+        Qit[i] = Qnom * Math.min(Math.max((diu + s1 + s2 + s3 + bst) * scale, 0.25), 1.65);
+        Tamb[i] = 27.0 + 7.5 * Math.sin(2 * Math.PI * (h - 9) / 24);
+      }
+
+      const shift = Math.round(600 / dt);
+      for (let i = 0; i < N; i++) {
+        const j = Math.min(N - 1, i + shift);
+        Qpred[i] = 0.93 * Qit[j] + 0.07 * Qit[i];
+      }
+
+      const Vf = 0.65, Cj = 18000, Cb = f.rho * Vf * f.cp, Chx = 85000;
+      const As = 12.0, Rjc = 0.00025, UAhx = 6500.0, UAls = 12.0;
+
+      function deriv(tj, tb, thx, q, ta, m) {
+        const mc = Math.max(m, 0.05);
+        const hc = f.h0 * Math.pow(mc, 0.8);
+        const rt = Rjc + 1.0 / (hc * As);
+        const qjb = (tj - tb) / rt;
+        const tcw = Math.max(18.0, ta - 4.0);
+        const eps = 1.0 - Math.exp(-UAhx / (mc * f.cp));
+        const qrej = eps * mc * f.cp * Math.max(0.0, tb - tcw);
+        const qls = UAls * (tb - ta);
+        return [(q - qjb) / Cj, (qjb - mc * f.cp * (tb - thx) - qls) / Cb, (mc * f.cp * (tb - thx) - qrej) / Chx, qrej];
+      }
+
+      function simMode(mode) {
+        const Tj = new Float64Array(N), Tb = new Float64Array(N), Thx = new Float64Array(N);
+        const md = new Float64Array(N), mff = new Float64Array(N), pue = new Float64Array(N);
+        Tj[0] = 54.0; Tb[0] = 38.0; Thx[0] = 30.0; md[0] = 1.0;
+        let ie = 0, ef = 0, ep = 0, trips = 0, iae = 0, coolKwh = 0, sumPue = 0;
+        let peakTj = 0, peakTb = 0;
+        const Nf = 0.05, Kb = 0.05;
+
+        for (let i = 0; i < N - 1; i++) {
+          const e = Tb[i] - state.sp;
+          const ad = (Nf * dt) / (1.0 + Nf * dt);
+          ef = (1.0 - ad) * ef + ad * ((e - ep) / dt);
+          ep = e;
+
+          let u = 1.65, mf = 1.65;
+          if (mode === "pid") {
+            mf = 1.0;
+            const uRaw = 1.0 + state.kp * e + state.ki * ie + state.kd * ef;
+            u = Math.min(Math.max(uRaw, 0.20), 2.50);
+            ie += (e + Kb * (u - uRaw)) * dt;
+          } else if (mode === "ml_pid") {
+            if (state.useMl) {
+              mf = Math.min(Math.max(Qpred[i] / (f.cp * 12.0), 0.20), 2.50);
+              const gs = 1.0 + 0.35 * Math.max(0.0, (Qpred[i] - Qnom) / Qnom);
+              const uRaw = mf + (state.kp * gs) * e + state.ki * ie + (state.kd * gs) * ef;
+              u = Math.min(Math.max(uRaw, 0.20), 2.50);
+              ie += (e + Kb * (u - uRaw)) * dt;
+            } else {
+              mf = 1.0;
+              const uRaw = 1.0 + state.kp * e + state.ki * ie + state.kd * ef;
+              u = Math.min(Math.max(uRaw, 0.20), 2.50);
+              ie += (e + Kb * (u - uRaw)) * dt;
+            }
+          }
+
+          if (Tj[i] >= 82.0 || Tb[i] >= 52.0) { u = 2.50; trips++; }
+          md[i] = u; mff[i] = mf;
+
+          const d1 = deriv(Tj[i], Tb[i], Thx[i], Qit[i], Tamb[i], u);
+          const d2 = deriv(Tj[i] + dt * d1[0], Tb[i] + dt * d1[1], Thx[i] + dt * d1[2], Qit[i + 1], Tamb[i + 1], u);
+          Tj[i + 1] = Tj[i] + 0.5 * dt * (d1[0] + d2[0]);
+          Tb[i + 1] = Tb[i] + 0.5 * dt * (d1[1] + d2[1]);
+          Thx[i + 1] = Thx[i] + 0.5 * dt * (d1[2] + d2[2]);
+          if (f.boil && Tb[i + 1] > f.Tboil) Tb[i + 1] = f.Tboil;
+
+          const Pc = 450.0 * Math.pow(u, 3) + 0.018 * Math.max(0.0, d1[3]) + 350.0;
+          pue[i] = 1.0 + Pc / Qit[i];
+          coolKwh += (Pc / 1000.0) * (dt / 3600.0);
+          iae += Math.abs(Tb[i] - state.sp) * (dt / 3600.0);
+          sumPue += pue[i];
+          if (Tj[i] > peakTj) peakTj = Tj[i];
+          if (Tb[i] > peakTb) peakTb = Tb[i];
+        }
+        md[N - 1] = md[N - 2]; mff[N - 1] = mff[N - 2]; pue[N - 1] = pue[N - 2];
+        return { Tj, Tb, Thx, md, mff, pue, peakTj, peakTb, iae, coolKwh, meanPue: sumPue / (N - 1), trips };
+      }
+
+      state.simData = {
+        tHr, Qit, Qpred,
+        fixed: simMode("fixed"),
+        pid: simMode("pid"),
+        ml: simMode("ml_pid")
+      };
+      updateUIReadouts();
+      drawChart();
+    }
+
+    function updateUIReadouts() {
+      const { fixed, pid, ml } = state.simData;
+      const f = FLUIDS[state.fluid];
+
+      document.getElementById("kpiTj").textContent = `${ml.peakTj.toFixed(1)} °C`;
+      const dTj = ml.peakTj - fixed.peakTj;
+      const elTj = document.getElementById("kpiTjDelta");
+      elTj.textContent = `${dTj >= 0 ? "+" : ""}${dTj.toFixed(1)} °C vs fixed flow`;
+      elTj.className = "kpi-delta " + (dTj <= 0 ? "good" : "warn");
+
+      document.getElementById("kpiTb").textContent = `${ml.peakTb.toFixed(1)} °C`;
+      const dTb = ml.peakTb - fixed.peakTb;
+      const elTb = document.getElementById("kpiTbDelta");
+      elTb.textContent = `${dTb >= 0 ? "+" : ""}${dTb.toFixed(1)} °C vs fixed flow`;
+      elTb.className = "kpi-delta " + (dTb <= 0 ? "good" : "warn");
+
+      document.getElementById("kpiKwh").textContent = `${ml.coolKwh.toFixed(1)} kWh`;
+      const pct = ((ml.coolKwh - fixed.coolKwh) / fixed.coolKwh) * 100;
+      const elK = document.getElementById("kpiKwhDelta");
+      elK.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs fixed flow`;
+      elK.className = "kpi-delta " + (pct <= 0 ? "good" : "warn");
+
+      document.getElementById("kpiPue").textContent = ml.meanPue.toFixed(3);
+      document.getElementById("kpiIae").textContent = `IAE ${ml.iae.toFixed(1)} °C·h · ${ml.trips} trips`;
+
+      // Stage rail specs
+      const volCap = Math.round((f.rho * f.cp) / 1000);
+      document.getElementById("specCap").textContent = `${volCap.toLocaleString()} kJ/m³K`;
+
+      // Benchmark table
+      const tbody = document.querySelector("#kpiTable tbody");
+      const rows = [
+        { name: "Fixed flow", r: fixed, hi: false },
+        { name: "Classical PID", r: pid, hi: false },
+        { name: state.useMl ? "ML + PID" : "PID (ML off)", r: ml, hi: true }
+      ];
+      tbody.innerHTML = rows.map(row => `
+        <tr class="${row.hi ? "highlight" : ""}">
+          <td>${row.name}</td>
+          <td class="num">${row.r.peakTj.toFixed(1)} °C</td>
+          <td class="num">${row.r.iae.toFixed(1)}</td>
+          <td class="num">${row.r.coolKwh.toFixed(1)}</td>
+        </tr>
+      `).join("");
+    }
+
+    // =========================================================================
+    // 3. Moment 1: Crisp HTML5 Canvas Tank Assembly & Live Convection Loop
+    // =========================================================================
+    const tankCanvas = document.getElementById("tankCanvas");
+    const tCtx = tankCanvas.getContext("2d");
+
+    const tankParticles = Array.from({ length: 48 }, () => ({
+      x: Math.random(), y: Math.random(), speed: 0.7 + Math.random() * 0.6
+    }));
+    const loopParticles = Array.from({ length: 14 }, (_, i) => i / 14);
+    let animTick = 0;
+
+    function lerpRgb(a, b, t) {
+      const k = Math.min(Math.max(t, 0), 1);
+      return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)}, ${Math.round(a[1] + (b[1] - a[1]) * k)}, ${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+    }
+
+    function drawTankFrame() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = tankCanvas.getBoundingClientRect();
+      if (tankCanvas.width !== Math.round(rect.width * dpr) || tankCanvas.height !== Math.round(rect.height * dpr)) {
+        tankCanvas.width = Math.round(rect.width * dpr);
+        tankCanvas.height = Math.round(rect.height * dpr);
+      }
+      tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = rect.width, H = rect.height;
+      tCtx.clearRect(0, 0, W, H);
+
+      const f = FLUIDS[state.fluid];
+      const stg = state.stage;
+      const sim = state.simData;
+      const idx = state.clockIdx % sim.tHr.length;
+      const curTj = sim.ml.Tj[idx];
+      const curTb = sim.ml.Tb[idx];
+      const curFlow = sim.ml.md[idx];
+      const curHr = sim.tHr[idx];
+
+      // Update live topbar & rail telemetry
+      document.getElementById("topClock").textContent = `t = ${curHr.toFixed(1)} h`;
+      const tripped = curTj >= 82 || curTb >= 52;
+      document.getElementById("statusDot").className = "status-dot" + (tripped ? " trip" : "");
+      document.getElementById("statusText").textContent = `${tripped ? "Interlock" : "Nominal"} · ${curTb.toFixed(1)} °C`;
+      document.getElementById("specTj").textContent = `${curTj.toFixed(1)} °C`;
+      document.getElementById("specTb").textContent = `${curTb.toFixed(1)} °C`;
+      document.getElementById("specFlow").textContent = `${curFlow.toFixed(2)} kg/s`;
+
+      // Coordinate proportions
+      const tx = W * 0.06, ty = H * 0.14, tw = W * 0.46, th = H * 0.68;
+
+      // Subtle calibration grid
+      tCtx.strokeStyle = "rgba(237,237,237,0.03)";
+      tCtx.lineWidth = 1;
+      for (let gx = 24; gx < W; gx += 32) { tCtx.beginPath(); tCtx.moveTo(gx, 0); tCtx.lineTo(gx, H); tCtx.stroke(); }
+      for (let gy = 24; gy < H; gy += 32) { tCtx.beginPath(); tCtx.moveTo(0, gy); tCtx.lineTo(W, gy); tCtx.stroke(); }
+
+      // Stage 1: Secondary spill tray + Insulated 304 Stainless Tank
+      tCtx.fillStyle = "#181a1f";
+      tCtx.strokeStyle = "rgba(237,237,237,0.16)";
+      tCtx.lineWidth = 1.5;
+      tCtx.fillRect(tx - 10, ty + th + 6, tw + 20, 14);
+      tCtx.strokeRect(tx - 10, ty + th + 6, tw + 20, 14);
+
+      // Outer insulation jacket
+      tCtx.fillStyle = "#202227";
+      tCtx.strokeStyle = "rgba(237,237,237,0.22)";
+      tCtx.beginPath();
+      tCtx.roundRect(tx, ty, tw, th, 8);
+      tCtx.fill();
+      tCtx.stroke();
+
+      // Inner stainless cavity
+      const ix = tx + 10, iy = ty + 10, iw = tw - 20, ih = th - 20;
+      tCtx.fillStyle = "#0e1013";
+      tCtx.fillRect(ix, iy, iw, ih);
+      tCtx.strokeStyle = "rgba(237,237,237,0.14)";
+      tCtx.strokeRect(ix, iy, iw, ih);
+
+      // Tank lid (open in stages 1-3, closed in 4-6)
+      tCtx.strokeStyle = "#85858b";
+      tCtx.lineWidth = 3;
+      tCtx.beginPath();
+      if (stg <= 3) {
+        tCtx.moveTo(tx, ty); tCtx.lineTo(tx + tw * 0.28, ty - 26);
+      } else {
+        tCtx.moveTo(tx, ty - 3); tCtx.lineTo(tx + tw, ty - 3);
+      }
+      tCtx.stroke();
+
+      // Stage 2: Dielectric Fluid Bath + Bottom Diffuser Manifold
+      if (stg >= 2) {
+        const grad = tCtx.createLinearGradient(0, iy + ih, 0, iy + 18);
+        const hotIntensity = stg >= 3 ? Math.min(Math.max((curTb - 32) / 18, 0.25), 0.9) : 0.15;
+        grad.addColorStop(0, `rgba(${f.cold[0]},${f.cold[1]},${f.cold[2]},0.22)`);
+        grad.addColorStop(1, `rgba(${f.hot[0]},${f.hot[1]},${f.hot[2]},${0.18 + hotIntensity * 0.22})`);
+        tCtx.fillStyle = grad;
+        tCtx.fillRect(ix + 1, iy + 18, iw - 2, ih - 19);
+
+        // Fluid surface meniscus line
+        tCtx.strokeStyle = `rgba(${f.cold[0]},${f.cold[1]},${f.cold[2]},0.55)`;
+        tCtx.lineWidth = 1.5;
+        tCtx.beginPath();
+        tCtx.moveTo(ix + 1, iy + 18);
+        tCtx.lineTo(ix + iw - 1, iy + 18);
+        tCtx.stroke();
+
+        // Bottom perforated diffuser manifold
+        tCtx.fillStyle = "#1d3557";
+        tCtx.strokeStyle = "rgba(59,130,246,0.6)";
+        tCtx.lineWidth = 1;
+        tCtx.fillRect(ix + 10, iy + ih - 18, iw - 20, 12);
+        tCtx.strokeRect(ix + 10, iy + ih - 18, iw - 20, 12);
+
+        // Overflow weir on right wall
+        tCtx.fillStyle = "#19191b";
+        tCtx.strokeStyle = "rgba(237,237,237,0.22)";
+        tCtx.fillRect(ix + iw - 18, iy + 22, 17, 36);
+        tCtx.strokeRect(ix + iw - 18, iy + 22, 17, 36);
+      }
+
+      // Stage 3: 8 Submerged Vertical Server Blades
+      if (stg >= 3) {
+        const nBlades = 8;
+        const padX = 24;
+        const gap = (iw - padX * 2 - 18) / nBlades;
+        const bw = Math.min(gap * 0.62, 22);
+        const heatT = Math.min(Math.max((curTj - 48) / 30, 0.1), 1.0);
+        const dieCol = lerpRgb([217, 155, 56], [229, 72, 77], heatT);
+
+        for (let b = 0; b < nBlades; b++) {
+          const bx = ix + padX + b * gap;
+          const by = iy + 44;
+          const bh = ih - 78;
+          tCtx.fillStyle = "#1b1d22";
+          tCtx.strokeStyle = "rgba(237,237,237,0.20)";
+          tCtx.lineWidth = 1;
+          tCtx.fillRect(bx, by, bw, bh);
+          tCtx.strokeRect(bx, by, bw, bh);
+
+          // Silicon dies (CPU/GPU heat sources)
+          tCtx.fillStyle = dieCol;
+          tCtx.fillRect(bx + 4, by + bh * 0.22, bw - 8, bh * 0.22);
+          tCtx.fillRect(bx + 4, by + bh * 0.56, bw - 8, bh * 0.22);
+        }
+      }
+
+      // Stage 4: External CDU Loop (VFD Pump + Plate Heat Exchanger + Dry Cooler)
+      const pumpX = tx + tw + W * 0.11, pumpY = ty + th * 0.52;
+      const hxX = tx + tw + W * 0.22, hxY = ty + th * 0.34, hxW = W * 0.09, hxH = th * 0.36;
+      const dcX = tx + tw + W * 0.35, dcY = hxY, dcW = W * 0.09, dcH = hxH;
+
+      if (stg >= 4) {
+        // Hot pipe: weir -> pump -> HX
+        tCtx.strokeStyle = "rgba(229,115,65,0.75)";
+        tCtx.lineWidth = 3.5;
+        tCtx.beginPath();
+        tCtx.moveTo(tx + tw, iy + 40);
+        tCtx.lineTo(pumpX, iy + 40);
+        tCtx.lineTo(pumpX, pumpY);
+        tCtx.lineTo(hxX, pumpY);
+        tCtx.stroke();
+
+        // Cold return pipe: HX -> bottom manifold
+        tCtx.strokeStyle = "rgba(59,130,246,0.78)";
+        tCtx.lineWidth = 3.5;
+        tCtx.beginPath();
+        tCtx.moveTo(hxX + hxW * 0.5, hxY + hxH);
+        tCtx.lineTo(hxX + hxW * 0.5, ty + th - 12);
+        tCtx.lineTo(tx + tw, ty + th - 12);
+        tCtx.stroke();
+
+        // VFD Pump body + rotating impeller
+        tCtx.fillStyle = "#19191b";
+        tCtx.strokeStyle = "rgba(237,237,237,0.35)";
+        tCtx.lineWidth = 1.5;
+        tCtx.beginPath();
+        tCtx.arc(pumpX, pumpY, 20, 0, Math.PI * 2);
+        tCtx.fill();
+        tCtx.stroke();
+
+        const impAngle = animTick * (0.06 + 0.06 * curFlow);
+        tCtx.strokeStyle = "#3b82f6";
+        tCtx.lineWidth = 2;
+        for (let k = 0; k < 4; k++) {
+          const a = impAngle + (k * Math.PI) / 2;
+          tCtx.beginPath();
+          tCtx.moveTo(pumpX, pumpY);
+          tCtx.lineTo(pumpX + Math.cos(a) * 13, pumpY + Math.sin(a) * 13);
+          tCtx.stroke();
+        }
+
+        // Plate Heat Exchanger (CDU)
+        tCtx.fillStyle = "#19191b";
+        tCtx.strokeStyle = "rgba(237,237,237,0.3)";
+        tCtx.lineWidth = 1.5;
+        tCtx.beginPath();
+        tCtx.roundRect(hxX, hxY, hxW, hxH, 6);
+        tCtx.fill();
+        tCtx.stroke();
+        tCtx.strokeStyle = "rgba(237,237,237,0.14)";
+        tCtx.lineWidth = 1;
+        for (let p = 1; p <= 6; p++) {
+          const py = hxY + (hxH * p) / 7;
+          tCtx.beginPath(); tCtx.moveTo(hxX + 8, py); tCtx.lineTo(hxX + hxW - 8, py); tCtx.stroke();
+        }
+
+        // Dry Cooler
+        tCtx.fillStyle = "#16191e";
+        tCtx.strokeStyle = "rgba(237,237,237,0.22)";
+        tCtx.beginPath();
+        tCtx.roundRect(dcX, dcY, dcW, dcH, 6);
+        tCtx.fill();
+        tCtx.stroke();
+
+        // Secondary water lines between HX and Dry Cooler
+        tCtx.strokeStyle = "rgba(229,115,65,0.5)"; tCtx.lineWidth = 2;
+        tCtx.beginPath(); tCtx.moveTo(hxX + hxW, hxY + 24); tCtx.lineTo(dcX, hxY + 24); tCtx.stroke();
+        tCtx.strokeStyle = "rgba(59,130,246,0.5)";
+        tCtx.beginPath(); tCtx.moveTo(hxX + hxW, hxY + hxH - 24); tCtx.lineTo(dcX, hxY + hxH - 24); tCtx.stroke();
+
+        // Labels (quiet mono)
+        tCtx.fillStyle = "#a1a1a6";
+        tCtx.font = "11px 'IBM Plex Mono', monospace";
+        tCtx.textAlign = "center";
+        tCtx.fillText(`Pump ${curFlow.toFixed(2)} kg/s`, pumpX, pumpY + 36);
+        tCtx.fillText("Plate HX", hxX + hxW / 2, hxY - 8);
+        tCtx.fillText("Dry cooler", dcX + dcW / 2, dcY - 8);
+      }
+
+      // Stage 5: Sensors & Safety Interlock Box
+      if (stg >= 5) {
+        const pts = [
+          { x: ix + iw * 0.45, y: iy + ih * 0.42, l: "Tj" },
+          { x: ix + iw * 0.80, y: iy + 34, l: "Tb" },
+          { x: tx + tw + 26, y: ty + th - 12, l: "Thx" }
+        ];
+        pts.forEach(pt => {
+          tCtx.fillStyle = "#d99b38";
+          tCtx.beginPath(); tCtx.arc(pt.x, pt.y, 4, 0, Math.PI * 2); tCtx.fill();
+          tCtx.fillStyle = "#ededed";
+          tCtx.font = "11px 'IBM Plex Mono', monospace";
+          tCtx.textAlign = "center";
+          tCtx.fillText(pt.l, pt.x, pt.y - 8);
+        });
+
+        // Safety interlock block
+        tCtx.fillStyle = "#19191b";
+        tCtx.strokeStyle = tripped ? "#e5484d" : "rgba(237,237,237,0.2)";
+        tCtx.lineWidth = 1.2;
+        tCtx.beginPath();
+        tCtx.roundRect(tx + tw + 18, ty, W * 0.17, 46, 6);
+        tCtx.fill();
+        tCtx.stroke();
+        tCtx.fillStyle = tripped ? "#e5484d" : "#a1a1a6";
+        tCtx.font = "11px 'IBM Plex Sans', sans-serif";
+        tCtx.textAlign = "left";
+        tCtx.fillText("Safety interlock", tx + tw + 28, ty + 18);
+        tCtx.fillStyle = "#85858b";
+        tCtx.font = "10.5px 'IBM Plex Mono', monospace";
+        tCtx.fillText("Trip 82°C / 52°C", tx + tw + 28, ty + 35);
+      }
+
+      // Stage 6: ML + PID Controller Block + Dashed Control Signal to VFD Pump
+      if (stg >= 6) {
+        const cx = tx + tw + W * 0.21, cy = ty, cw = W * 0.22, ch = 46;
+        tCtx.fillStyle = "#19191b";
+        tCtx.strokeStyle = state.useMl ? "#3b82f6" : "rgba(237,237,237,0.22)";
+        tCtx.lineWidth = 1.4;
+        tCtx.beginPath();
+        tCtx.roundRect(cx, cy, cw, ch, 6);
+        tCtx.fill();
+        tCtx.stroke();
+        tCtx.fillStyle = "#ededed";
+        tCtx.font = "500 11.5px 'IBM Plex Sans', sans-serif";
+        tCtx.textAlign = "left";
+        tCtx.fillText(state.useMl ? "ML feedforward + PID" : "Classical PID only", cx + 10, cy + 19);
+        tCtx.fillStyle = "#85858b";
+        tCtx.font = "10.5px 'IBM Plex Mono', monospace";
+        tCtx.fillText(`SP ${state.sp.toFixed(1)}°C · Kp ${state.kp.toFixed(2)}`, cx + 10, cy + 35);
+
+        // Control command dashed line to pump
+        tCtx.save();
+        tCtx.setLineDash([4, 4]);
+        tCtx.strokeStyle = "rgba(59,130,246,0.7)";
+        tCtx.lineWidth = 1.5;
+        tCtx.beginPath();
+        tCtx.moveTo(cx + 12, cy + ch);
+        tCtx.lineTo(pumpX + 10, pumpY - 22);
+        tCtx.stroke();
+        tCtx.restore();
+      }
+
+      // Animate dielectric fluid convection particles (Stages 2–6)
+      if (stg >= 2) {
+        const vScale = (stg >= 4 ? (0.0025 + 0.004 * curFlow) : 0.0018);
+        tankParticles.forEach(p => {
+          if (state.playing) {
+            p.y -= vScale * p.speed;
+            if (p.y < 0.04) { p.y = 0.96; p.x = 0.04 + Math.random() * 0.88; }
+          }
+          const px = ix + 6 + p.x * (iw - 28);
+          const py = iy + 22 + p.y * (ih - 44);
+          const warm = 1 - p.y;
+          tCtx.fillStyle = lerpRgb(f.cold, f.hot, stg >= 3 ? warm : 0.1);
+          const r = (f.boil && stg >= 3 && warm > 0.55) ? 3.2 : 2.2;
+          tCtx.beginPath();
+          tCtx.arc(px, py, r, 0, Math.PI * 2);
+          tCtx.fill();
+        });
+      }
+
+      // Loop particles around CDU pipe (Stages 4–6)
+      if (stg >= 4) {
+        const pathPts = [
+          [tx + tw, iy + 40], [pumpX, iy + 40], [pumpX, pumpY],
+          [hxX, pumpY], [hxX + hxW * 0.5, hxY + hxH],
+          [hxX + hxW * 0.5, ty + th - 12], [tx + tw, ty + th - 12]
+        ];
+        const segs = [];
+        let totL = 0;
+        for (let k = 0; k < pathPts.length - 1; k++) {
+          const dx = pathPts[k + 1][0] - pathPts[k][0], dy = pathPts[k + 1][1] - pathPts[k][1];
+          const l = Math.hypot(dx, dy);
+          segs.push(l); totL += l;
+        }
+        loopParticles.forEach((s, idxP) => {
+          if (state.playing) loopParticles[idxP] = (s + 0.0045 * (0.6 + 0.5 * curFlow)) % 1.0;
+          let d = loopParticles[idxP] * totL, k = 0;
+          while (k < segs.length - 1 && d > segs[k]) { d -= segs[k]; k++; }
+          const fr = d / (segs[k] || 1);
+          const lx = pathPts[k][0] + (pathPts[k + 1][0] - pathPts[k][0]) * fr;
+          const ly = pathPts[k][1] + (pathPts[k + 1][1] - pathPts[k][1]) * fr;
+          tCtx.fillStyle = loopParticles[idxP] < 0.45 ? "#e57341" : "#3b82f6";
+          tCtx.beginPath(); tCtx.arc(lx, ly, 3, 0, Math.PI * 2); tCtx.fill();
+        });
+      }
+
+      // Tank caption
+      tCtx.fillStyle = "#85858b";
+      tCtx.font = "11px 'IBM Plex Mono', monospace";
+      tCtx.textAlign = "left";
+      tCtx.fillText(`${f.label} · 650 L · 1.40×0.70×0.85 m`, tx, ty + th + 34);
+
+      if (state.playing) {
+        animTick++;
+        if (animTick % 2 === 0) state.clockIdx = (state.clockIdx + 8) % sim.tHr.length;
+      }
+      requestAnimationFrame(drawTankFrame);
+    }
+
+    // =========================================================================
+    // 4. Moment 2: Clean Hero Chart Canvas (Muted Grid, One Leading Accent)
+    // =========================================================================
+    const chartCanvas = document.getElementById("chartCanvas");
+    const cCtx = chartCanvas.getContext("2d");
+
+    function drawChart() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = chartCanvas.getBoundingClientRect();
+      chartCanvas.width = Math.round(rect.width * dpr);
+      chartCanvas.height = Math.round(rect.height * dpr);
+      cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = rect.width, H = rect.height;
+      const pad = { l: 52, r: 18, t: 16, b: 32 };
+      const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+      cCtx.clearRect(0, 0, W, H);
+      const sim = state.simData;
+      const tab = state.tab;
+
+      let series = [], xArr = sim.tHr, xMin = 0, xMax = 24, yMin = 30, yMax = 52;
+      let refLine = null, xUnit = "h", yUnit = "°C";
+
+      if (tab === "tb") {
+        document.getElementById("chartTitle").textContent = "Dielectric bath temperature regulation (24 h)";
+        document.getElementById("chartCaption").textContent = "ML + PID tracks the bath setpoint with lower overshoot across AI bursts";
+        series = [
+          { name: "Fixed flow", y: sim.fixed.Tb, col: "#5a606c", w: 1.5 },
+          { name: "Classical PID", y: sim.pid.Tb, col: "#9ca3af", w: 1.7 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tb, col: "#3b82f6", w: 2.4 }
+        ];
+        refLine = { y: state.sp, label: `Setpoint ${state.sp.toFixed(1)} °C`, col: "#4cc38a" };
+        yMin = 30; yMax = 54;
+      } else if (tab === "tj") {
+        document.getElementById("chartTitle").textContent = "Server silicon junction temperature Tj (24 h)";
+        document.getElementById("chartCaption").textContent = "Keeps CPU/GPU dies well below the 75 °C warning limit and 82 °C trip";
+        series = [
+          { name: "Fixed flow", y: sim.fixed.Tj, col: "#5a606c", w: 1.5 },
+          { name: "Classical PID", y: sim.pid.Tj, col: "#9ca3af", w: 1.7 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tj, col: "#3b82f6", w: 2.4 }
+        ];
+        refLine = { y: 75, label: "Warning limit 75 °C", col: "#e5484d" };
+        yMin = 42; yMax = 84;
+      } else if (tab === "flow") {
+        document.getElementById("chartTitle").textContent = "CDU dielectric pump mass flow rate (24 h)";
+        document.getElementById("chartCaption").textContent = "ML feedforward anticipates bursts so pump flow ramps smoothly within [0.20, 2.50] kg/s";
+        series = [
+          { name: "Fixed flow", y: sim.fixed.md, col: "#5a606c", w: 1.4 },
+          { name: "Classical PID", y: sim.pid.md, col: "#9ca3af", w: 1.7 },
+          { name: "ML feedforward", y: sim.ml.mff, col: "#4cc38a", w: 1.4, dash: [4, 4] },
+          { name: state.useMl ? "ML + PID total" : "PID total", y: sim.ml.md, col: "#3b82f6", w: 2.4 }
+        ];
+        yMin = 0.0; yMax = 2.65; yUnit = "kg/s";
+      } else if (tab === "pue") {
+        document.getElementById("chartTitle").textContent = "Instantaneous facility PUE (24 h)";
+        document.getElementById("chartCaption").textContent = "Cubic pump affinity law cuts cooling overhead sharply during off-peak hours";
+        series = [
+          { name: "Fixed flow", y: sim.fixed.pue, col: "#5a606c", w: 1.5 },
+          { name: "Classical PID", y: sim.pid.pue, col: "#9ca3af", w: 1.7 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.pue, col: "#3b82f6", w: 2.4 }
+        ];
+        yMin = 1.02; yMax = 1.18; yUnit = "";
+      } else if (tab === "air") {
+        document.getElementById("chartTitle").textContent = "Spatial uniformity: Zenodo air-cooled vs immersion bath";
+        document.getElementById("chartCaption").textContent = "Measured 2 kW air exhaust (11.2 °C spread) vs modeled 40 kW immersion bath (1.8 °C spread)";
+        xArr = ZENODO_AIR.rackU; xMin = 20; xMax = 42; xUnit = "U";
+        series = [
+          { name: "Air previous (2 kW, measured)", y: ZENODO_AIR.prevC, col: "#5a606c", w: 1.6 },
+          { name: "Air retrofitted (2 kW, measured)", y: ZENODO_AIR.retroC, col: "#e5484d", w: 1.9 },
+          { name: "Immersion bath (40 kW, modeled)", y: ZENODO_AIR.imm40kW, col: "#3b82f6", w: 2.5 }
+        ];
+        yMin = 20; yMax = 44;
+      }
+
+      const toX = v => pad.l + ((v - xMin) / (xMax - xMin)) * pw;
+      const toY = v => pad.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
+
+      // Muted horizontal grid + mono Y labels
+      cCtx.strokeStyle = "rgba(237,237,237,0.07)";
+      cCtx.fillStyle = "#85858b";
+      cCtx.font = "11px 'IBM Plex Mono', monospace";
+      cCtx.textAlign = "right";
+      cCtx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {
+        const yv = yMin + ((yMax - yMin) * k) / 4;
+        const py = toY(yv);
+        cCtx.beginPath(); cCtx.moveTo(pad.l, py); cCtx.lineTo(W - pad.r, py); cCtx.stroke();
+        cCtx.fillText(tab === "pue" ? yv.toFixed(2) : yv.toFixed(1), pad.l - 8, py + 4);
+      }
+
+      // X axis labels
+      cCtx.textAlign = "center";
+      const xTicks = tab === "air" ? [20, 24, 28, 32, 36, 40, 42] : [0, 4, 8, 12, 16, 20, 24];
+      xTicks.forEach(xv => {
+        const px = toX(xv);
+        cCtx.fillText(`${xv}${xUnit}`, px, H - 10);
+      });
+
+      // Reference line
+      if (refLine) {
+        const ry = toY(refLine.y);
+        cCtx.save();
+        cCtx.setLineDash([4, 4]);
+        cCtx.strokeStyle = refLine.col;
+        cCtx.lineWidth = 1.2;
+        cCtx.beginPath(); cCtx.moveTo(pad.l, ry); cCtx.lineTo(W - pad.r, ry); cCtx.stroke();
+        cCtx.restore();
+        cCtx.fillStyle = refLine.col;
+        cCtx.textAlign = "right";
+        cCtx.fillText(refLine.label, W - pad.r - 4, ry - 6);
+      }
+
+      // Plot series
+      series.forEach(s => {
+        cCtx.save();
+        cCtx.strokeStyle = s.col;
+        cCtx.lineWidth = s.w;
+        if (s.dash) cCtx.setLineDash(s.dash);
+        cCtx.beginPath();
+        const step = xArr.length > 400 ? 6 : 1;
+        for (let i = 0; i < xArr.length; i += step) {
+          const px = toX(xArr[i]), py = toY(s.y[i]);
+          if (i === 0) cCtx.moveTo(px, py); else cCtx.lineTo(px, py);
+        }
+        cCtx.stroke();
+        cCtx.restore();
+      });
+
+      // Legend
+      document.getElementById("chartLegend").innerHTML = series.map(s => `
+        <span class="leg-item">
+          <span class="leg-swatch" style="background:${s.col}"></span>
+          <span>${s.name}</span>
+        </span>
+      `).join("");
+    }
+
+    // =========================================================================
+    // 5. Wire Controls & Keyboard Shortcuts
+    // =========================================================================
+    function setStage(n) {
+      state.stage = n;
+      document.querySelectorAll("#stepper .step-btn").forEach(b => {
+        b.classList.toggle("active", Number(b.dataset.stage) === n);
+      });
+      const info = STAGES[n - 1];
+      document.getElementById("stageEyebrow").textContent = `Stage ${info.n} of 6`;
+      document.getElementById("stageHeading").textContent = info.title;
+      document.getElementById("stageBody").textContent = info.body;
+    }
+
+    document.querySelectorAll("#stepper .step-btn").forEach(b => {
+      b.addEventListener("click", () => setStage(Number(b.dataset.stage)));
+    });
+
+    document.querySelectorAll("#fluidSeg .seg-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        state.fluid = b.dataset.fluid;
+        document.querySelectorAll("#fluidSeg .seg-btn").forEach(x => x.classList.toggle("active", x === b));
+        runSimulation();
+      });
+    });
+
+    document.querySelectorAll("#chartTabs .tab-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        state.tab = b.dataset.tab;
+        document.querySelectorAll("#chartTabs .tab-btn").forEach(x => x.classList.toggle("active", x === b));
+        drawChart();
+      });
+    });
+
+    const mlToggle = document.getElementById("mlToggle");
+    function toggleMl() {
+      state.useMl = !state.useMl;
+      mlToggle.setAttribute("aria-checked", String(state.useMl));
+      runSimulation();
+    }
+    mlToggle.addEventListener("click", toggleMl);
+    mlToggle.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMl(); } });
+
+    function bindSlider(id, valId, prop, fmt) {
+      const el = document.getElementById(id);
+      el.addEventListener("input", () => {
+        state[prop] = Number(el.value);
+        document.getElementById(valId).textContent = fmt(state[prop]);
+        runSimulation();
+      });
+    }
+    bindSlider("slLoad", "valLoad", "loadKw", v => `${v} kW`);
+    bindSlider("slSp", "valSp", "sp", v => `${v.toFixed(1)} °C`);
+    bindSlider("slKp", "valKp", "kp", v => v.toFixed(2));
+    bindSlider("slKi", "valKi", "ki", v => v.toFixed(4));
+    bindSlider("slKd", "valKd", "kd", v => v.toFixed(1));
+
+    const btnPlay = document.getElementById("btnPlay");
+    function togglePlay() {
+      state.playing = !state.playing;
+      btnPlay.textContent = state.playing ? "Pause" : "Play";
+    }
+    btnPlay.addEventListener("click", togglePlay);
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      state.fluid = "EC100"; state.loadKw = 45; state.sp = 40.0;
+      state.kp = 0.28; state.ki = 0.0018; state.kd = 8.5; state.useMl = true;
+      document.getElementById("slLoad").value = 45; document.getElementById("valLoad").textContent = "45 kW";
+      document.getElementById("slSp").value = 40; document.getElementById("valSp").textContent = "40.0 °C";
+      document.getElementById("slKp").value = 0.28; document.getElementById("valKp").textContent = "0.28";
+      document.getElementById("slKi").value = 0.0018; document.getElementById("valKi").textContent = "0.0018";
+      document.getElementById("slKd").value = 8.5; document.getElementById("valKd").textContent = "8.5";
+      mlToggle.setAttribute("aria-checked", "true");
+      document.querySelectorAll("#fluidSeg .seg-btn").forEach(x => x.classList.toggle("active", x.dataset.fluid === "EC100"));
+      setStage(6);
+      runSimulation();
+    });
+
+    window.addEventListener("keydown", e => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.key >= "1" && e.key <= "6") setStage(Number(e.key));
+      else if (e.key.toLowerCase() === "m") toggleMl();
+      else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+    });
+    window.addEventListener("resize", drawChart);
+
+    // Boot
+    runSimulation();
+    requestAnimationFrame(drawTankFrame);
+  </script>
+</body>
+</html>
