@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
   <style>
     /* =====================================================================
        PRECISION LAB INSTRUMENT PALETTE — Matte Graphite Dark <-> Swiss Paper
@@ -413,6 +413,40 @@
 
     .live-cell span { display: block; font-size: 10px; color: var(--text-muted); }
     .live-cell strong { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+
+    /* Projected 3D Component Callout Pins */
+    .pin-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      overflow: hidden;
+    }
+
+    .pin-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 3px 8px;
+      border-radius: 5px;
+      background-color: var(--bg-hud);
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-primary);
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+      transition: opacity 180ms var(--ease);
+    }
+
+    .pin-tag::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      width: 1px;
+      height: 10px;
+      background-color: var(--hairline-strong);
+    }
 
     /* Play/Time Scrubber Pill */
     .scrub-bar {
@@ -850,6 +884,7 @@
     <section class="stage-shell" id="tank" aria-label="Interactive 3D Immersion Tank">
       <div class="viewport-wrap">
         <div id="threeMount"></div>
+        <div class="pin-layer" id="pinLayer"></div>
 
         <!-- Top-Left Camera & Thermal IR Controls -->
         <div class="hud-tl">
@@ -1280,14 +1315,27 @@
           if (Tj[i] >= 82.0 || Tb[i] >= 52.0) { u = 2.50; trips++; }
           md[i] = u; mff[i] = mf;
 
-          const d1 = deriv(Tj[i], Tb[i], Thx[i], Qit[i], Tamb[i], u);
-          const d2 = deriv(Tj[i] + dt * d1[0], Tb[i] + dt * d1[1], Thx[i] + dt * d1[2], Qit[i + 1], Tamb[i + 1], u);
-          Tj[i + 1] = Tj[i] + 0.5 * dt * (d1[0] + d2[0]);
-          Tb[i + 1] = Tb[i] + 0.5 * dt * (d1[1] + d2[1]);
-          Thx[i + 1] = Thx[i] + 0.5 * dt * (d1[2] + d2[2]);
-          if (f.boil && Tb[i + 1] > f.Tboil) Tb[i + 1] = f.Tboil;
+          const subSteps = 40; // dt_sub = 1.5 s << tau_j (~5-7 s), unconditionally stable for all 3 fluids
+          const hSub = dt / subSteps;
+          let tj = Tj[i], tb = Tb[i], thx = Thx[i], lastQrej = 0;
+          const q0 = Qit[i], q1 = Qit[i + 1], ta0 = Tamb[i], ta1 = Tamb[i + 1];
+          for (let s = 0; s < subSteps; s++) {
+            const frac = s / subSteps;
+            const qNow = q0 + (q1 - q0) * frac;
+            const taNow = ta0 + (ta1 - ta0) * frac;
+            const d1 = deriv(tj, tb, thx, qNow, taNow, u);
+            const d2 = deriv(tj + hSub * d1[0], tb + hSub * d1[1], thx + hSub * d1[2], qNow, taNow, u);
+            tj  += 0.5 * hSub * (d1[0] + d2[0]);
+            tb  += 0.5 * hSub * (d1[1] + d2[1]);
+            thx += 0.5 * hSub * (d1[2] + d2[2]);
+            if (f.boil && tb > f.Tboil) tb = f.Tboil;
+            lastQrej = d1[3];
+          }
+          Tj[i + 1] = tj;
+          Tb[i + 1] = tb;
+          Thx[i + 1] = thx;
 
-          const pcW = 450.0 * Math.pow(u, 3) + 0.018 * Math.max(0.0, d1[3]) + 350.0;
+          const pcW = 450.0 * Math.pow(u, 3) + 0.018 * Math.max(0.0, lastQrej) + 350.0;
           Pc[i] = pcW / 1000.0;
           pue[i] = 1.0 + pcW / Qit[i];
           coolKwh += Pc[i] * (dt / 3600.0);
@@ -1366,248 +1414,356 @@
     }
 
     // =========================================================================
-    // 3. INTERACTIVE 3D WEBGL IMMERSION TANK (Three.js)
+    // 3. INTERACTIVE 3D WEBGL IMMERSION TANK (Three.js + Procedural Studio IBL)
     // =========================================================================
     const mount = document.getElementById("threeMount");
+    const pinLayer = document.getElementById("pinLayer");
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, mount.clientWidth / mount.clientHeight, 0.1, 100);
-    camera.position.set(5.4, 3.8, 6.2);
+    const camera = new THREE.PerspectiveCamera(35, (mount.clientWidth || 1200) / (mount.clientHeight || 540), 0.1, 100);
+    camera.position.set(5.2, 3.6, 5.9);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(mount.clientWidth || 1200, mount.clientHeight || 540);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.02;
     mount.appendChild(renderer.domElement);
+
+    // Procedural Studio Softbox Environment Map (gives stainless steel & copper crisp reflections!)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x283040);
+    const envRoom = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 12, 20),
+      new THREE.MeshBasicMaterial({ color: 0x2a3140, side: THREE.BackSide })
+    );
+    envScene.add(envRoom);
+    // Overhead softbox + warm right bounce + cool left fill + front key card
+    const softboxes = [
+      { pos: [0, 5.8, 0],   size: [12, 0.2, 8],  col: 0xffffff },
+      { pos: [7, 2.5, 4],   size: [0.2, 5, 8],   col: 0xffe4cc },
+      { pos: [-7, 2.5, 3],  size: [0.2, 5, 8],   col: 0xcce4ff },
+      { pos: [0, 2.2, 8.5], size: [10, 4, 0.2],  col: 0xe6eef8 }
+    ];
+    softboxes.forEach(sb => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...sb.size), new THREE.MeshBasicMaterial({ color: sb.col }));
+      m.position.set(...sb.pos);
+      envScene.add(m);
+    });
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    pmrem.dispose();
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 13.5;
-    controls.maxPolarAngle = Math.PI * 0.49;
-    controls.target.set(0.55, 0.85, 0);
+    controls.minDistance = 3.0;
+    controls.maxDistance = 13.0;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(0.65, 0.92, 0);
 
-    // Studio Lighting
-    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
-    scene.add(ambientLight);
+    // Balanced Studio Lighting Rig (dramatic dark studio contrast, bright light mode)
+    const hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x161922, 0.55);
+    scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    keyLight.position.set(6, 10, 7);
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.25);
+    keyLight.position.set(5.5, 9.5, 6.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.camera.near = 1; keyLight.shadow.camera.far = 26;
     keyLight.shadow.camera.left = -6; keyLight.shadow.camera.right = 6;
     keyLight.shadow.camera.top = 6; keyLight.shadow.camera.bottom = -6;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
-    rimLight.position.set(-6, 4, -5);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    fillLight.position.set(-5.5, 4.5, 5.0);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.60);
+    rimLight.position.set(-4, 5, -6);
     scene.add(rimLight);
 
-    const tankGlow = new THREE.PointLight(0xd97742, 0.9, 5.5);
-    tankGlow.position.set(-0.6, 1.0, 0);
+    const tankGlow = new THREE.PointLight(0xe58a4c, 1.25, 6.5);
+    tankGlow.position.set(-0.7, 1.05, 0.25);
     scene.add(tankGlow);
 
-    // Subtle Precision Floor Grid
+    // Studio Floor & Architectural Equipment Plinth
     let floorGrid = null;
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x131316, roughness: 0.92, metalness: 0.05 });
-    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), floorMat);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e222a, roughness: 0.88, metalness: 0.08 });
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
 
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.65, metalness: 0.15 });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.09, 2.9), plinthMat);
+    plinth.position.set(0.9, 0.045, 0);
+    plinth.receiveShadow = true;
+    plinth.castShadow = true;
+    scene.add(plinth);
+
     function rebuildGrid(isLight) {
       if (floorGrid) scene.remove(floorGrid);
-      floorGrid = new THREE.GridHelper(22, 44, isLight ? 0xcbd5e1 : 0x2c2c32, isLight ? 0xe5e3db : 0x1d1d21);
-      floorGrid.position.y = 0.005;
+      floorGrid = new THREE.GridHelper(24, 48, isLight ? 0xb8bcc6 : 0x3b4252, isLight ? 0xdcd9cf : 0x262b36);
+      floorGrid.position.y = 0.004;
       scene.add(floorGrid);
     }
 
-    // Shared PBR Materials
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, metalness: 0.78, roughness: 0.28 });
-    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.55, roughness: 0.42 });
-    const copperMat = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.85, roughness: 0.25 });
-    const pcbMat = new THREE.MeshStandardMaterial({ color: 0x1b302a, metalness: 0.2, roughness: 0.65 });
+    // Crisp Studio PBR Materials (reflecting the PMREM softbox room!)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xc2cbd6, metalness: 0.72, roughness: 0.26 });
+    const brushedFrameMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ec, metalness: 0.78, roughness: 0.22 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x454c59, metalness: 0.45, roughness: 0.38 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xe38f54, metalness: 0.78, roughness: 0.24 });
+    const pcbMat = new THREE.MeshStandardMaterial({ color: 0x1e5a4a, metalness: 0.18, roughness: 0.55 });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xcfe8ff, transparent: true, opacity: 0.17, roughness: 0.08, metalness: 0.05, depthWrite: false
+      color: 0xd8eeff, transparent: true, opacity: 0.14, roughness: 0.06, metalness: 0.05, depthWrite: false
     });
     const fluidMat = new THREE.MeshPhysicalMaterial({
-      color: 0x3898ec, transparent: true, opacity: 0.24, roughness: 0.12, metalness: 0.0, depthWrite: false
+      color: 0x3b9eff, transparent: true, opacity: 0.20, roughness: 0.10, metalness: 0.0, depthWrite: false
     });
     const dieMats = [];
-    const hotPipeMat = new THREE.MeshStandardMaterial({ color: 0xd97742, metalness: 0.5, roughness: 0.35 });
-    const coldPipeMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.5, roughness: 0.35 });
+    const hotPipeMat = new THREE.MeshStandardMaterial({ color: 0xe87b3c, metalness: 0.42, roughness: 0.28 });
+    const coldPipeMat = new THREE.MeshStandardMaterial({ color: 0x3b8ef6, metalness: 0.42, roughness: 0.28 });
 
-    // --- Assembly Groups (animated smoothly per stage 1..6) ---
-    const gTank = new THREE.Group(); gTank.position.set(-0.7, 0, 0); scene.add(gTank);
+    // Soft glowing circular particle texture (so particles look like real volumetric fluid droplets/bubbles!)
+    function makeParticleTexture() {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      rad.addColorStop(0.0, "rgba(255,255,255,1.0)");
+      rad.addColorStop(0.45, "rgba(255,255,255,0.75)");
+      rad.addColorStop(1.0, "rgba(255,255,255,0.0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // --- Assembly Groups (elevated on plinth y = 0.09) ---
+    const gTank = new THREE.Group(); gTank.position.set(-0.75, 0.09, 0); scene.add(gTank);
     const gFluid = new THREE.Group(); gTank.add(gFluid);
     const gBlades = new THREE.Group(); gTank.add(gBlades);
-    const gCdu = new THREE.Group(); scene.add(gCdu);
-    const gSensors = new THREE.Group(); scene.add(gSensors);
+    const gCdu = new THREE.Group(); gCdu.position.set(0, 0.09, 0); scene.add(gCdu);
+    const gSensors = new THREE.Group(); gSensors.position.set(0, 0.09, 0); scene.add(gSensors);
 
-    // STAGE 1: Leak tray + Brushed Stainless Cutaway Tank + Hinged Glass Lid
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.9), darkMetalMat);
+    // STAGE 1: Spill Tray + Brushed Stainless Cutaway Tank + Corner Flanges + Hinged Lid
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.12, 1.96), darkMetalMat);
     tray.position.y = 0.06; tray.receiveShadow = true; tray.castShadow = true;
     gTank.add(tray);
 
-    const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 1.6), steelMat);
+    const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.12, 1.66), steelMat);
     floorSlab.position.y = 0.18; floorSlab.castShadow = true; floorSlab.receiveShadow = true;
     gTank.add(floorSlab);
 
-    // Back, left, right brushed steel walls + front cutaway clear glass panel
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.62, 0.08), steelMat);
-    backWall.position.set(0, 1.02, -0.76); backWall.castShadow = true;
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.96, 1.66, 0.09), steelMat);
+    backWall.position.set(0, 1.05, -0.78); backWall.castShadow = true; backWall.receiveShadow = true;
     gTank.add(backWall);
 
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 1.6), steelMat);
-    leftWall.position.set(-1.41, 1.02, 0); leftWall.castShadow = true;
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.66, 1.66), steelMat);
+    leftWall.position.set(-1.44, 1.05, 0); leftWall.castShadow = true; leftWall.receiveShadow = true;
     gTank.add(leftWall);
 
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 1.6), steelMat);
-    rightWall.position.set(1.41, 1.02, 0); rightWall.castShadow = true;
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.66, 1.66), steelMat);
+    rightWall.position.set(1.44, 1.05, 0); rightWall.castShadow = true; rightWall.receiveShadow = true;
     gTank.add(rightWall);
 
-    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.56, 0.03), glassMat);
-    frontGlass.position.set(0, 1.02, 0.78);
+    // Machined corner posts & top rim rails for crisp industrial silhouette
+    [[-1.46, 0.80], [1.46, 0.80], [-1.46, -0.80], [1.46, -0.80]].forEach(([cx, cz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.72, 0.09), brushedFrameMat);
+      post.position.set(cx, 1.06, cz);
+      post.castShadow = true;
+      gTank.add(post);
+    });
+    const frontBotRail = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.08, 0.09), brushedFrameMat);
+    frontBotRail.position.set(0, 0.22, 0.80);
+    gTank.add(frontBotRail);
+
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.80, 1.56, 0.03), glassMat);
+    frontGlass.position.set(0, 1.04, 0.80);
+    frontGlass.renderOrder = 4;
     gTank.add(frontGlass);
 
-    // Top brushed rim frame + Hinged Lid pivot
+    // Overflow weir box inside right wall
+    const weirBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 1.38), brushedFrameMat);
+    weirBox.position.set(1.28, 1.48, 0);
+    gTank.add(weirBox);
+
+    // Hinged Lid pivot
     const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 1.84, -0.78);
-    const lidGlass = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.04, 1.56), glassMat);
-    lidGlass.position.set(0, 0.02, 0.78);
-    const lidFrame = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.05, 0.08), steelMat);
-    lidFrame.position.set(0, 0.02, 1.54);
-    lidPivot.add(lidGlass, lidFrame);
+    lidPivot.position.set(0, 1.90, -0.80);
+    const lidGlass = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.04, 1.58), glassMat);
+    lidGlass.position.set(0, 0.02, 0.79);
+    const lidFrontBar = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.06, 0.08), brushedFrameMat);
+    lidFrontBar.position.set(0, 0.02, 1.58);
+    const lidHandle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 0.05), copperMat);
+    lidHandle.position.set(0, 0.06, 1.58);
+    lidPivot.add(lidGlass, lidFrontBar, lidHandle);
     gTank.add(lidPivot);
 
     // STAGE 2: Perforated Bottom Diffuser Manifold + Translucent Fluid Volume + Condenser Coil
-    const manifold = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.11, 1.25), coldPipeMat);
-    manifold.position.set(0, 0.30, 0);
+    const manifold = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.11, 1.24), coldPipeMat);
+    manifold.position.set(0, 0.31, 0);
     gFluid.add(manifold);
+    // Visible diffuser ports along manifold top
+    for (let m = -5; m <= 5; m++) {
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 8), brushedFrameMat);
+      nozzle.position.set(m * 0.22, 0.38, 0);
+      gFluid.add(nozzle);
+    }
 
-    const fluidVol = new THREE.Mesh(new THREE.BoxGeometry(2.70, 1.32, 1.46), fluidMat);
-    fluidVol.position.set(0, 1.00, 0);
+    const fluidVol = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.34, 1.48), fluidMat);
+    fluidVol.position.set(0, 1.03, 0);
+    fluidVol.renderOrder = 2;
     gFluid.add(fluidVol);
 
-    // Subtle surface meniscus plane
     const meniscus = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.70, 1.46, 16, 8),
-      new THREE.MeshPhysicalMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.32, side: THREE.DoubleSide, roughness: 0.1 })
+      new THREE.PlaneGeometry(2.74, 1.48, 18, 10),
+      new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.36, side: THREE.DoubleSide, roughness: 0.08, depthWrite: false })
     );
     meniscus.rotation.x = -Math.PI / 2;
-    meniscus.position.set(0, 1.66, 0);
+    meniscus.position.set(0, 1.70, 0);
+    meniscus.renderOrder = 3;
     gFluid.add(meniscus);
 
-    // Top vapor condenser coil (visible especially for Two-Phase Novec 7100)
     const coilGroup = new THREE.Group();
     for (let c = -2; c <= 2; c++) {
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.45, 10), copperMat);
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 2.52, 12), copperMat);
       tube.rotation.z = Math.PI / 2;
-      tube.position.set(0, 1.74, c * 0.24);
+      tube.position.set(0, 1.79, c * 0.24);
       coilGroup.add(tube);
     }
     gFluid.add(coilGroup);
 
     // STAGE 3: 8 Detailed Vertical Submerged AI/GPU Server Blades
     for (let i = 0; i < 8; i++) {
-      const bx = -1.12 + i * 0.32;
+      const bx = -1.16 + i * 0.31;
       const blade = new THREE.Group();
-      blade.position.set(bx, 1.02, 0);
+      blade.position.set(bx, 1.05, 0);
 
-      // PCB board
-      const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.12, 1.18), pcbMat);
+      // Emerald server PCB
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.14, 1.18), pcbMat);
       pcb.castShadow = true;
       blade.add(pcb);
 
-      // Brushed blade top rail handle
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 1.24), steelMat);
-      rail.position.y = 0.58;
+      // Brushed aluminum top extraction handle + status LED bar
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 1.24), brushedFrameMat);
+      rail.position.y = 0.59;
       blade.add(rail);
 
-      // Copper passive finned heatsink block
-      const hs = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.82), copperMat);
-      hs.position.set(0.05, -0.02, 0);
-      blade.add(hs);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.12), new THREE.MeshBasicMaterial({ color: 0x4cc38a }));
+      led.position.set(0, 0.625, 0.48);
+      blade.add(led);
 
-      // Dual glowing silicon GPU dies (color driven live by Tj!)
-      const dMat = new THREE.MeshStandardMaterial({ color: 0xd97742, emissive: 0xd97742, emissiveIntensity: 0.45, roughness: 0.25 });
+      // Finned bright copper heatsink block
+      for (let fin = -2; fin <= 2; fin++) {
+        const hsFin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.78, 0.10), copperMat);
+        hsFin.position.set(0.055, -0.02, fin * 0.18);
+        blade.add(hsFin);
+      }
+
+      // Dual luminous silicon GPU dies (color shifts live with Tj)
+      const dMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.65, roughness: 0.2 });
       dieMats.push(dMat);
-      const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.26), dMat);
-      die1.position.set(0.055, 0.16, -0.22);
-      const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.26), dMat);
-      die2.position.set(0.055, -0.20, 0.22);
+      const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.26), dMat);
+      die1.position.set(0.06, 0.18, -0.22);
+      const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.26), dMat);
+      die2.position.set(0.06, -0.20, 0.22);
       blade.add(die1, die2);
 
       gBlades.add(blade);
     }
 
-    // STAGE 4: External CDU — Hot Weir Pipe, VFD Pump + Spinning Rotor, Brazed Plate HX, Dry Cooler
-    // Hot pipe segments: Tank right wall -> Pump -> HX
-    function addPipe(p1, p2, mat, r = 0.055) {
+    // STAGE 4: External CDU — Flanged Pipes, VFD Pump + Spinning Rotor, Brazed Plate HX, Dry Cooler
+    function addPipe(p1, p2, mat, r = 0.058) {
       const v1 = new THREE.Vector3(...p1), v2 = new THREE.Vector3(...p2);
       const dir = new THREE.Vector3().subVectors(v2, v1);
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 14), mat);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 16), mat);
       cyl.position.copy(v1).add(v2).multiplyScalar(0.5);
       cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
       cyl.castShadow = true;
       gCdu.add(cyl);
+      // Machined end joint spheres
+      const j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 12, 12), brushedFrameMat);
+      j.position.copy(v2);
+      gCdu.add(j);
     }
 
-    addPipe([0.74, 1.50, 0.2], [1.65, 1.50, 0.2], hotPipeMat);
-    addPipe([1.65, 1.50, 0.2], [1.65, 0.85, 0.2], hotPipeMat);
-    addPipe([1.65, 0.85, 0.2], [2.45, 0.85, 0.2], hotPipeMat);
+    addPipe([0.70, 1.52, 0.20], [1.65, 1.52, 0.20], hotPipeMat);
+    addPipe([1.65, 1.52, 0.20], [1.65, 0.88, 0.20], hotPipeMat);
+    addPipe([1.65, 0.88, 0.20], [2.42, 0.88, 0.20], hotPipeMat);
+    addPipe([2.42, 0.34, -0.15], [2.42, 0.31, 0.0], coldPipeMat);
+    addPipe([2.42, 0.31, 0.0], [0.70, 0.31, 0.0], coldPipeMat);
 
-    // Cold return pipe: HX -> Tank bottom manifold
-    addPipe([2.45, 0.34, -0.2], [2.45, 0.30, 0.0], coldPipeMat);
-    addPipe([2.45, 0.30, 0.0], [0.74, 0.30, 0.0], coldPipeMat);
+    // VFD Centrifugal Pump Housing + Bright Sight Glass + Spinning Impeller
+    const pumpPed = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.44), darkMetalMat);
+    pumpPed.position.set(1.65, 0.28, 0.14);
+    pumpPed.castShadow = true;
+    gCdu.add(pumpPed);
 
-    // VFD Centrifugal Pump Housing + Spinning 3D Impeller Rotor
-    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 24), darkMetalMat);
+    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 28), brushedFrameMat);
     pumpBody.rotation.x = Math.PI / 2;
-    pumpBody.position.set(1.65, 0.85, 0.2);
+    pumpBody.position.set(1.65, 0.88, 0.20);
     pumpBody.castShadow = true;
     gCdu.add(pumpBody);
 
+    const pumpFace = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 24), darkMetalMat);
+    pumpFace.rotation.x = Math.PI / 2;
+    pumpFace.position.set(1.65, 0.88, 0.32);
+    gCdu.add(pumpFace);
+
     const pumpRotor = new THREE.Group();
-    pumpRotor.position.set(1.65, 0.85, 0.32);
+    pumpRotor.position.set(1.65, 0.88, 0.35);
     for (let k = 0; k < 4; k++) {
-      const vane = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 0.04), coldPipeMat);
+      const vane = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.055, 0.04), coldPipeMat);
       vane.rotation.z = (k * Math.PI) / 4;
       pumpRotor.add(vane);
     }
+    const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 14), copperMat);
+    rotorHub.rotation.x = Math.PI / 2;
+    pumpRotor.add(rotorHub);
     gCdu.add(pumpRotor);
 
-    // Brazed Plate Heat Exchanger (stacked 316L stainless plates)
+    // 316L Brazed Plate Heat Exchanger (alternating stainless & copper brazed plates)
     const hxBase = new THREE.Group();
-    hxBase.position.set(2.55, 0.74, 0);
-    for (let p = 0; p < 11; p++) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.96, 0.56), p % 2 === 0 ? steelMat : darkMetalMat);
-      plate.position.x = -0.24 + p * 0.048;
+    hxBase.position.set(2.58, 0.72, 0);
+    const hxFoot = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 0.66), darkMetalMat);
+    hxFoot.position.y = -0.64;
+    hxBase.add(hxFoot);
+    for (let p = 0; p < 13; p++) {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 1.06, 0.60), p % 2 === 0 ? brushedFrameMat : copperMat);
+      plate.position.x = -0.27 + p * 0.045;
       plate.castShadow = true;
       hxBase.add(plate);
     }
     gCdu.add(hxBase);
 
-    // Secondary Facility Dry Cooler + Dual Spinning Fans
-    const dcUnit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.35, 1.15), darkMetalMat);
-    dcUnit.position.set(3.65, 0.72, 0);
+    // Facility Dry Cooler + Bright Radiator Core + Dual Spinning Fans
+    const dcUnit = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.44, 1.24), darkMetalMat);
+    dcUnit.position.set(3.72, 0.72, 0);
     dcUnit.castShadow = true;
     gCdu.add(dcUnit);
 
-    addPipe([2.80, 1.05, 0.15], [3.30, 1.05, 0.15], hotPipeMat, 0.038);
-    addPipe([2.80, 0.45, -0.15], [3.30, 0.45, -0.15], coldPipeMat, 0.038);
+    const dcTrim = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.08, 1.28), brushedFrameMat);
+    dcTrim.position.set(3.72, 1.46, 0);
+    gCdu.add(dcTrim);
+
+    addPipe([2.86, 1.08, 0.18], [3.34, 1.08, 0.18], hotPipeMat, 0.042);
+    addPipe([2.86, 0.44, -0.18], [3.34, 0.44, -0.18], coldPipeMat, 0.042);
 
     const dcFans = [];
-    [-0.30, 0.30].forEach(fz => {
+    [-0.31, 0.31].forEach(fz => {
+      const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 10, 24), brushedFrameMat);
+      shroud.rotation.y = Math.PI / 2;
+      shroud.position.set(4.11, 0.86, fz);
+      gCdu.add(shroud);
+
       const fan = new THREE.Group();
-      fan.position.set(4.04, 0.85, fz);
+      fan.position.set(4.12, 0.86, fz);
       for (let b = 0; b < 3; b++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.44, 0.07), steelMat);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.44, 0.075), brushedFrameMat);
         blade.rotation.x = (b * Math.PI) / 3;
         fan.add(blade);
       }
@@ -1616,80 +1772,103 @@
     });
 
     // STAGE 5: RTD Thermal Probe Rods + Safety Interlock Beacon Column
-    [-1.4, -0.7, 0.0].forEach(px => {
-      const probe = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 8), copperMat);
-      probe.position.set(px, 1.25, -0.58);
-      gSensors.add(probe);
+    [-1.45, -0.75, -0.05].forEach(px => {
+      const probe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.26, 10), copperMat);
+      probe.position.set(px, 1.28, -0.58);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 12), brushedFrameMat);
+      cap.position.set(px, 1.94, -0.58);
+      gSensors.add(probe, cap);
     });
-    const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 10), darkMetalMat);
-    beaconPole.position.set(0.62, 2.08, -0.68);
-    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x4cc38a, emissive: 0x4cc38a, emissiveIntensity: 0.7 });
-    const beaconLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.14, 16), beaconMat);
-    beaconLamp.position.set(0.62, 2.38, -0.68);
+    const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.56, 12), brushedFrameMat);
+    beaconPole.position.set(0.62, 2.16, -0.70);
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x4cc38a, emissive: 0x4cc38a, emissiveIntensity: 0.9 });
+    const beaconLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 18), beaconMat);
+    beaconLamp.position.set(0.62, 2.48, -0.70);
     gSensors.add(beaconPole, beaconLamp);
 
-    // STAGE 6: 360 3D Convective Fluid Plume / Boiling Vapor Particles
-    const P_COUNT = 360;
+    // STAGE 6: 420 Glowing Soft-Circle Convective Plume / Boiling Vapor Particles
+    const P_COUNT = 420;
     const pGeo = new THREE.BufferGeometry();
     const pPos = new Float32Array(P_COUNT * 3);
     const pCol = new Float32Array(P_COUNT * 3);
     const pSpd = new Float32Array(P_COUNT);
     for (let i = 0; i < P_COUNT; i++) {
-      pPos[i * 3]     = -0.7 + (Math.random() - 0.5) * 2.45;
-      pPos[i * 3 + 1] = 0.38 + Math.random() * 1.22;
-      pPos[i * 3 + 2] = (Math.random() - 0.5) * 1.28;
+      pPos[i * 3]     = -0.75 + (Math.random() - 0.5) * 2.46;
+      pPos[i * 3 + 1] = 0.48 + Math.random() * 1.26;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 1.26;
       pSpd[i] = 0.65 + Math.random() * 0.75;
     }
     pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
     pGeo.setAttribute("color", new THREE.BufferAttribute(pCol, 3));
-    const pMat = new THREE.PointsMaterial({ size: 0.055, vertexColors: true, transparent: true, opacity: 0.88 });
+    const pMat = new THREE.PointsMaterial({
+      size: 0.11, map: makeParticleTexture(), vertexColors: true,
+      transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.NormalBlending
+    });
     const plumePoints = new THREE.Points(pGeo, pMat);
+    plumePoints.renderOrder = 5;
     scene.add(plumePoints);
 
-    // CDU External Pipe Flow Beads (moving along the hot & cold loop)
+    // CDU External Pipe Flow Pulses
     const pipePath = [
-      new THREE.Vector3(0.74, 1.50, 0.2), new THREE.Vector3(1.65, 1.50, 0.2),
-      new THREE.Vector3(1.65, 0.85, 0.2), new THREE.Vector3(2.45, 0.85, 0.2),
-      new THREE.Vector3(2.45, 0.30, 0.0), new THREE.Vector3(0.74, 0.30, 0.0)
+      new THREE.Vector3(0.70, 1.52, 0.20), new THREE.Vector3(1.65, 1.52, 0.20),
+      new THREE.Vector3(1.65, 0.88, 0.20), new THREE.Vector3(2.42, 0.88, 0.20),
+      new THREE.Vector3(2.42, 0.31, 0.00), new THREE.Vector3(0.70, 0.31, 0.00)
     ];
     const beadMeshes = [];
     const beadT = [];
-    for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       gCdu.add(m);
       beadMeshes.push(m);
-      beadT.push(i / 14);
+      beadT.push(i / 16);
     }
 
-    // Camera Presets (smooth lerp)
+    // Projected 3D Component Callout Pins (updated smoothly every frame)
+    const callouts = [
+      { id: "pTank",   text: "42U Immersion Tank · 650 L", world: new THREE.Vector3(-0.75, 2.20, 0),    minStage: 1 },
+      { id: "pPump",   text: "VFD CDU Pump",               world: new THREE.Vector3(1.65, 1.72, 0.20), minStage: 4 },
+      { id: "pHx",     text: "316L Plate HX",              world: new THREE.Vector3(2.58, 1.62, 0),    minStage: 4 },
+      { id: "pCooler", text: "Dry Cooler",                 world: new THREE.Vector3(3.72, 1.78, 0),    minStage: 4 },
+      { id: "pSafe",   text: "Safety Interlock",           world: new THREE.Vector3(0.62, 2.75, -0.70), minStage: 5 }
+    ];
+    callouts.forEach(c => {
+      const el = document.createElement("div");
+      el.className = "pin-tag";
+      el.textContent = c.text;
+      pinLayer.appendChild(el);
+      c.el = el;
+    });
+
+    // Camera Presets
     const CAM_PRESETS = {
-      iso:     { pos: new THREE.Vector3(5.4, 3.8, 6.2), target: new THREE.Vector3(0.6, 0.9, 0) },
-      cutaway: { pos: new THREE.Vector3(-0.7, 1.55, 4.9), target: new THREE.Vector3(-0.7, 1.0, 0) },
-      top:     { pos: new THREE.Vector3(0.5, 7.6, 1.4), target: new THREE.Vector3(0.5, 0.8, 0) },
-      cdu:     { pos: new THREE.Vector3(2.9, 2.2, 4.4), target: new THREE.Vector3(2.3, 0.9, 0) }
+      iso:     { pos: new THREE.Vector3(5.2, 3.6, 5.9), target: new THREE.Vector3(0.65, 0.92, 0) },
+      cutaway: { pos: new THREE.Vector3(-0.75, 1.55, 4.7), target: new THREE.Vector3(-0.75, 1.05, 0) },
+      top:     { pos: new THREE.Vector3(0.55, 7.6, 1.3), target: new THREE.Vector3(0.55, 0.85, 0) },
+      cdu:     { pos: new THREE.Vector3(2.85, 2.25, 4.3), target: new THREE.Vector3(2.35, 0.92, 0) }
     };
     let camLerp = null;
 
     function applyThemeTo3D() {
       const isLight = state.theme === "light";
-      scene.background = new THREE.Color(isLight ? 0xeeece6 : 0x121215);
-      floorMat.color.setHex(isLight ? 0xe7e5de : 0x131316);
-      ambientLight.intensity = isLight ? 0.85 : 0.55;
-      keyLight.intensity = isLight ? 1.5 : 1.35;
+      scene.background = new THREE.Color(isLight ? 0xeceae2 : 0x13151a);
+      floorMat.color.setHex(isLight ? 0xe4e1d7 : 0x111318);
+      plinthMat.color.setHex(isLight ? 0xd5d2c8 : 0x1f232c);
+      hemiLight.intensity = isLight ? 1.25 : 0.52;
+      keyLight.intensity = isLight ? 1.75 : 1.20;
+      fillLight.intensity = isLight ? 0.75 : 0.40;
       rebuildGrid(isLight);
     }
 
     function thermalColorRGB(norm) {
-      // FLIR-inspired palette when IR mode is active, or Cobalt->Copper in normal mode
       const k = Math.min(Math.max(norm, 0), 1);
       if (state.irMode) {
-        if (k < 0.35) return [0.15 + k * 0.6, 0.08, 0.55 + k * 0.9];
-        if (k < 0.70) return [0.75 + (k - 0.35) * 0.7, 0.15 + (k - 0.35) * 1.4, 0.45 - (k - 0.35) * 1.1];
-        return [1.0, 0.68 + (k - 0.70) * 1.0, 0.12 + (k - 0.70) * 2.4];
+        if (k < 0.35) return [0.18 + k * 0.7, 0.12, 0.65 + k * 0.8];
+        if (k < 0.70) return [0.85 + (k - 0.35) * 0.4, 0.22 + (k - 0.35) * 1.4, 0.48 - (k - 0.35) * 1.2];
+        return [1.0, 0.74 + (k - 0.70) * 0.85, 0.16 + (k - 0.70) * 2.5];
       }
       const f = FLUIDS[state.fluid];
-      const cold = f.boil ? [0.24, 0.78, 0.56] : [0.23, 0.51, 0.96];
-      const hot  = [0.88, 0.44, 0.24];
+      const cold = f.boil ? [0.28, 0.88, 0.64] : [0.28, 0.62, 1.00];
+      const hot  = [0.98, 0.50, 0.24];
       return [
         cold[0] + (hot[0] - cold[0]) * k,
         cold[1] + (hot[1] - cold[1]) * k,
@@ -1697,14 +1876,13 @@
       ];
     }
 
-    // Smooth animation loop
+    const projVec = new THREE.Vector3();
     const clock = new THREE.Clock();
     function animate3D() {
       requestAnimationFrame(animate3D);
       const dtFrame = Math.min(clock.getDelta(), 0.05);
       const tNow = clock.elapsedTime;
 
-      // Advance simulation clock smoothly when playing
       if (state.playing && state.sim) {
         state.curHour = (state.curHour + dtFrame * 1.15) % 24.0;
         document.getElementById("slTime").value = state.curHour.toFixed(1);
@@ -1716,7 +1894,6 @@
       const curTj = sim.ml.Tj[idx], curTb = sim.ml.Tb[idx], curFlow = sim.ml.md[idx], curQ = sim.Qit[idx] / 1000;
       const tripped = curTj >= 82 || curTb >= 52;
 
-      // Update live HUD readouts
       document.getElementById("hudTj").textContent = `${curTj.toFixed(1)} °C`;
       document.getElementById("hudTb").textContent = `${curTb.toFixed(1)} °C`;
       document.getElementById("hudFlow").textContent = `${curFlow.toFixed(2)} kg/s`;
@@ -1729,59 +1906,48 @@
       const lerp = (a, b, r) => a + (b - a) * r;
       const spd = Math.min(dtFrame * 6.5, 1);
 
-      // Lid opens in stages 1-3, closes in 4-6
-      lidPivot.rotation.x = lerp(lidPivot.rotation.x, stg <= 3 ? -0.95 : 0.0, spd);
-
-      // Fluid appears in stage >= 2
+      lidPivot.rotation.x = lerp(lidPivot.rotation.x, stg <= 3 ? -0.92 : 0.0, spd);
       gFluid.visible = stg >= 2;
       gFluid.scale.y = lerp(gFluid.scale.y, stg >= 2 ? 1.0 : 0.02, spd);
       coilGroup.visible = FLUIDS[state.fluid].boil || stg >= 4;
 
-      // Blades lower smoothly into tank in stage >= 3
       gBlades.visible = stg >= 3;
       gBlades.position.y = lerp(gBlades.position.y, stg >= 3 ? 0.0 : 1.4, spd);
 
-      // CDU slides in smoothly in stage >= 4
       gCdu.visible = stg >= 4;
       gCdu.position.x = lerp(gCdu.position.x, stg >= 4 ? 0.0 : 2.2, spd);
 
-      // Sensors drop in smoothly in stage >= 5
       gSensors.visible = stg >= 5;
-      gSensors.position.y = lerp(gSensors.position.y, stg >= 5 ? 0.0 : 1.2, spd);
+      gSensors.position.y = lerp(gSensors.position.y, stg >= 5 ? 0.09 : 1.3, spd);
 
-      // Fluid & Thermal IR Material Shading
       const fObj = FLUIDS[state.fluid];
       if (state.irMode) {
-        fluidMat.color.setHex(0x6d28d9);
-        fluidMat.opacity = 0.22;
-        steelMat.color.setHex(0x282838);
+        fluidMat.color.setHex(0x7c3aed);
+        fluidMat.opacity = 0.24;
+        steelMat.color.setHex(0x3a3b52);
       } else {
         fluidMat.color.setHex(fObj.hex);
-        fluidMat.opacity = 0.22;
-        steelMat.color.setHex(state.theme === "light" ? 0x8a919e : 0x6b7280);
+        fluidMat.opacity = 0.20;
+        steelMat.color.setHex(state.theme === "light" ? 0xb4bcc8 : 0xc2cbd6);
       }
 
-      // GPU silicon die glow proportional to live Tj
-      const heatNorm = Math.min(Math.max((curTj - 45) / 35, 0.1), 1.0);
-      const [dr, dg, db] = thermalColorRGB(0.35 + heatNorm * 0.65);
+      const heatNorm = Math.min(Math.max((curTj - 45) / 35, 0.15), 1.0);
+      const [dr, dg, db] = thermalColorRGB(0.38 + heatNorm * 0.62);
       dieMats.forEach(m => {
         m.color.setRGB(dr, dg, db);
         m.emissive.setRGB(dr, dg, db);
-        m.emissiveIntensity = state.irMode ? (0.85 + heatNorm * 0.7) : (0.30 + heatNorm * 0.55);
+        m.emissiveIntensity = state.irMode ? (1.1 + heatNorm * 0.7) : (0.50 + heatNorm * 0.65);
       });
       tankGlow.color.setRGB(dr, dg, db);
-      tankGlow.intensity = state.irMode ? 1.5 : (0.5 + heatNorm * 0.8);
+      tankGlow.intensity = state.irMode ? 1.8 : (0.9 + heatNorm * 0.8);
 
-      // Beacon lamp color
       beaconMat.color.setHex(tripped ? 0xe5484d : 0x4cc38a);
       beaconMat.emissive.setHex(tripped ? 0xe5484d : 0x4cc38a);
 
-      // Pump rotor & dry cooler fans spin proportional to live mass flow rate
       if (stg >= 4) {
-        pumpRotor.rotation.z -= dtFrame * (2.5 + curFlow * 5.2);
-        dcFans.forEach(fan => { fan.rotation.x += dtFrame * (3.0 + curFlow * 3.5); });
+        pumpRotor.rotation.z -= dtFrame * (2.8 + curFlow * 5.4);
+        dcFans.forEach(fan => { fan.rotation.x += dtFrame * (3.2 + curFlow * 3.8); });
 
-        // Animate pipe flow beads
         const totalSegs = pipePath.length - 1;
         beadMeshes.forEach((bMesh, i) => {
           beadT[i] = (beadT[i] + dtFrame * (0.14 + 0.14 * curFlow)) % 1.0;
@@ -1789,42 +1955,39 @@
           const segI = Math.min(totalSegs - 1, Math.floor(posF));
           const frac = posF - segI;
           bMesh.position.lerpVectors(pipePath[segI], pipePath[segI + 1], frac);
-          bMesh.material.color.setHex(beadT[i] < 0.55 ? 0xf59e0b : 0x60a5fa);
+          bMesh.material.color.setHex(beadT[i] < 0.55 ? 0xfbbf24 : 0x7dd3fc);
         });
       }
 
-      // Subtle fluid surface wave ripple
       const mPos = meniscus.geometry.attributes.position;
       for (let i = 0; i < mPos.count; i++) {
         const vx = mPos.getX(i), vy = mPos.getY(i);
-        mPos.setZ(i, Math.sin(vx * 3.0 + tNow * 2.5) * 0.012 + Math.cos(vy * 3.5 + tNow * 2.0) * 0.010);
+        mPos.setZ(i, Math.sin(vx * 3.0 + tNow * 2.5) * 0.014 + Math.cos(vy * 3.5 + tNow * 2.0) * 0.011);
       }
       mPos.needsUpdate = true;
 
-      // Animate 360 3D convective fluid plume / boiling particles
       plumePoints.visible = stg >= 2;
-      pMat.size = fObj.boil && stg >= 3 ? 0.072 : 0.052;
+      pMat.size = fObj.boil && stg >= 3 ? 0.14 : 0.11;
       const posAttr = pGeo.attributes.position;
       const colAttr = pGeo.attributes.color;
-      const riseRate = (stg >= 4 ? (0.35 + curFlow * 0.45) : 0.22) * (fObj.boil ? 1.55 : 1.0);
+      const riseRate = (stg >= 4 ? (0.36 + curFlow * 0.45) : 0.24) * (fObj.boil ? 1.55 : 1.0);
 
       for (let i = 0; i < P_COUNT; i++) {
         let py = posAttr.getY(i);
         py += dtFrame * riseRate * pSpd[i];
-        if (py > 1.63) {
-          py = 0.36 + Math.random() * 0.12;
-          posAttr.setX(i, -0.7 + (Math.random() - 0.5) * 2.45);
-          posAttr.setZ(i, (Math.random() - 0.5) * 1.28);
+        if (py > 1.74) {
+          py = 0.46 + Math.random() * 0.14;
+          posAttr.setX(i, -0.75 + (Math.random() - 0.5) * 2.46);
+          posAttr.setZ(i, (Math.random() - 0.5) * 1.26);
         }
         posAttr.setY(i, py);
-        const yNorm = (py - 0.36) / 1.27;
+        const yNorm = (py - 0.46) / 1.28;
         const [r, g, b] = thermalColorRGB(stg >= 3 ? yNorm : 0.08);
         colAttr.setXYZ(i, r, g, b);
       }
       posAttr.needsUpdate = true;
       colAttr.needsUpdate = true;
 
-      // Smooth camera preset transition
       if (camLerp) {
         camera.position.lerp(camLerp.pos, Math.min(dtFrame * 5.5, 1));
         controls.target.lerp(camLerp.target, Math.min(dtFrame * 5.5, 1));
@@ -1834,7 +1997,20 @@
       controls.update();
       renderer.render(scene, camera);
 
-      // Redraw playhead on the 24h hero & mirrored charts cleanly (throttled ~15fps while playing)
+      // Project 3D callout labels cleanly to screen coordinates
+      const vw = mount.clientWidth, vh = mount.clientHeight;
+      callouts.forEach(c => {
+        if (stg < c.minStage) { c.el.style.opacity = "0"; return; }
+        projVec.copy(c.world).project(camera);
+        if (projVec.z > 1) { c.el.style.opacity = "0"; return; }
+        const sx = (projVec.x * 0.5 + 0.5) * vw;
+        const sy = (-projVec.y * 0.5 + 0.5) * vh;
+        const inBounds = sx > 60 && sx < vw - 60 && sy > 58 && sy < vh - 95;
+        c.el.style.opacity = inBounds ? "0.92" : "0";
+        c.el.style.left = `${sx}px`;
+        c.el.style.top = `${sy}px`;
+      });
+
       if (state.playing && Math.floor(tNow * 15) !== animate3D._lastChartTick) {
         animate3D._lastChartTick = Math.floor(tNow * 15);
         drawHeroChart();
@@ -1895,7 +2071,7 @@
       const cPos = cssVar("--positive"), cNeg = cssVar("--negative"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
       const accentRgb = cssVar("--accent-rgb");
 
-      let yMin = 30, yMax = 53, ref = null, unit = "°C", series = [];
+      let yMin = 24, yMax = 54, ref = null, unit = "°C", series = [];
       if (tab === "tb") {
         document.getElementById("heroChartTitle").textContent = "Dielectric bath temperature Tb (24 h)";
         document.getElementById("heroChartSub").textContent = "ML + PID tracks the bath setpoint tightly across AI training bursts";
