@@ -1,198 +1,209 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Immersion Cooling Workbench — ML + PID Thermal Control</title>
+  <title>Immersion Lab — 3D Thermal & ML + PID Control Workbench</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <style>
-    :root {
-      /* Graphite Dark Neutral Ramp (unslop tokens) */
-      --bg-sidebar: #0f0f10;
-      --bg-page: #141415;
-      --bg-card: #19191b;
-      --bg-raised: #232325;
-      --bg-hover: #2a2a2d;
-      --hairline: rgba(237, 237, 237, 0.08);
-      --hairline-strong: rgba(237, 237, 237, 0.14);
+    /* =====================================================================
+       PRECISION LAB INSTRUMENT PALETTE — Matte Graphite Dark <-> Swiss Paper
+       ===================================================================== */
+    :root, [data-theme="dark"] {
+      --bg-page: #111113;
+      --bg-card: #18181b;
+      --bg-raised: #222226;
+      --bg-hover: #2b2b30;
+      --bg-hud: rgba(20, 20, 23, 0.84);
+      --hairline: rgba(237, 237, 239, 0.08);
+      --hairline-strong: rgba(237, 237, 239, 0.15);
+      --top-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 
-      /* Three Text Roles */
-      --text-primary: #ededed;
-      --text-secondary: #a1a1a6;
-      --text-muted: #85858b;
+      --text-primary: #ededef;
+      --text-secondary: #9a9aa2;
+      --text-muted: #6e6e77;
 
-      /* Single Chrome Accent + Toned Semantics */
       --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-rgb: 59, 130, 246;
+      --copper: #d97742;
+      --copper-rgb: 217, 119, 66;
       --positive: #4cc38a;
       --negative: #e5484d;
-      --amber: #d99b38;
+      --series-mid: #a1a1aa;
+      --series-base: #52525b;
+      --grid-line: rgba(237, 237, 239, 0.07);
+      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
 
-      /* Typography */
+    [data-theme="light"] {
+      --bg-page: #f6f5f1;
+      --bg-card: #ffffff;
+      --bg-raised: #edece6;
+      --bg-hover: #e4e2da;
+      --bg-hud: rgba(255, 255, 255, 0.88);
+      --hairline: rgba(22, 22, 24, 0.09);
+      --hairline-strong: rgba(22, 22, 24, 0.17);
+      --top-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+      --text-primary: #161618;
+      --text-secondary: #525258;
+      --text-muted: #76767e;
+
+      --accent: #1d5fd6;
+      --accent-rgb: 29, 95, 214;
+      --copper: #c2571a;
+      --copper-rgb: 194, 87, 26;
+      --positive: #15803d;
+      --negative: #dc2626;
+      --series-mid: #64646c;
+      --series-base: #a1a1aa;
+      --grid-line: rgba(22, 22, 24, 0.08);
+      --shadow-float: 0 10px 28px rgba(22, 22, 24, 0.10);
+    }
+
+    :root {
       --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-      /* Radius Scale */
       --r-key: 4px;
       --r-ctrl: 8px;
       --r-card: 12px;
       --r-panel: 16px;
-
-      /* Motion */
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
-      --t-fast: 150ms;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
 
-    html, body {
+    body {
       margin: 0;
-      padding: 0;
       background-color: var(--bg-page);
       color: var(--text-primary);
       font-family: var(--font-sans);
       font-size: 14px;
       line-height: 20px;
       -webkit-font-smoothing: antialiased;
+      transition: background-color 220ms var(--ease), color 220ms var(--ease);
     }
 
-    button, input, select {
-      font-family: inherit;
-      color: inherit;
-    }
+    button, input { font-family: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-    button:focus-visible, input:focus-visible, select:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    /* App Shell */
-    .shell {
-      display: grid;
-      grid-template-columns: 272px minmax(0, 1fr);
-      min-height: 100vh;
-    }
-
-    /* Sidebar */
-    .sidebar {
-      background-color: var(--bg-sidebar);
-      border-right: 1px solid var(--hairline);
-      padding: 20px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
+    /* Top Instrument Bar */
+    .topbar {
       position: sticky;
       top: 0;
-      height: 100vh;
-      overflow-y: auto;
+      z-index: 40;
+      height: 56px;
+      background-color: var(--bg-hud);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--hairline);
+      transition: background-color 220ms var(--ease), border-color 220ms var(--ease);
+    }
+
+    .topbar-inner {
+      max-width: 1440px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
     }
 
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 0 4px;
+      text-decoration: none;
+      color: var(--text-primary);
     }
 
-    .brand-mark {
-      width: 24px;
-      height: 24px;
+    .brand-glyph {
+      width: 26px;
+      height: 26px;
       border-radius: 6px;
-      background-color: var(--bg-raised);
+      background-color: var(--bg-card);
       border: 1px solid var(--hairline-strong);
       display: grid;
       place-items: center;
       color: var(--accent);
-      flex-shrink: 0;
     }
 
-    .brand-name {
-      font-size: 15px;
-      font-weight: 600;
-      line-height: 1;
-      color: var(--text-primary);
-    }
+    .brand-title { font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+    .brand-spec { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 
-    .brand-meta {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    .side-group {
+    .nav-links {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .side-label {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-muted);
-      padding: 0 4px;
-    }
-
-    .nav-list {
-      display: flex;
-      flex-direction: column;
+      align-items: center;
       gap: 4px;
     }
 
-    .nav-item {
-      height: 34px;
+    .nav-link {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      display: inline-flex;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .nav-link:hover { background-color: var(--bg-raised); color: var(--text-primary); }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-pill {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; background-color: var(--positive); flex-shrink: 0; }
+    .dot.trip { background-color: var(--negative); }
+
+    .theme-btn {
+      height: 32px;
       padding: 0 10px;
       border-radius: var(--r-ctrl);
-      border: 1px solid transparent;
-      background: transparent;
-      display: flex;
+      background-color: var(--bg-card);
+      border: 1px solid var(--hairline-strong);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
       cursor: pointer;
-      color: var(--text-secondary);
-      font-size: 13px;
-      text-align: left;
-      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+      transition: background-color 140ms var(--ease), transform 140ms var(--ease);
     }
 
-    .nav-item:hover {
-      background-color: var(--bg-card);
-      color: var(--text-primary);
-    }
-
-    .nav-item.active {
-      background-color: var(--bg-raised);
-      border-color: var(--hairline-strong);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      color: var(--text-primary);
-      font-weight: 500;
-    }
-
-    .nav-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .nav-left svg {
-      width: 16px;
-      height: 16px;
-      stroke-width: 1.5;
-      color: var(--text-muted);
-      flex-shrink: 0;
-    }
-
-    .nav-item.active .nav-left svg {
-      color: var(--accent);
-    }
+    .theme-btn:hover { background-color: var(--bg-raised); }
+    .theme-btn:active { transform: scale(0.97); }
+    .theme-btn svg { width: 15px; height: 15px; stroke-width: 1.6; color: var(--text-secondary); }
 
     .keycap {
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 10.5px;
       line-height: 1;
       padding: 3px 5px;
       border-radius: var(--r-key);
@@ -201,39 +212,366 @@
       color: var(--text-muted);
     }
 
-    /* Controls in Sidebar */
-    .ctrl-stack {
+    /* Main Container */
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 32px 28px 64px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 12px;
+      gap: 32px;
+    }
+
+    /* Editorial Header Band */
+    .hero-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: 36px;
+      line-height: 1.12;
+      font-weight: 400;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+    }
+
+    .hero-title span { color: var(--text-muted); }
+
+    .hero-sub {
+      margin: 10px 0 0;
+      max-width: 60ch;
+      font-size: 14px;
+      line-height: 21px;
+      color: var(--text-secondary);
+    }
+
+    /* Unboxed Editorial Telemetry Strip (replaces 4 generic SaaS boxes) */
+    .metric-strip {
+      display: flex;
+      align-items: stretch;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+
+    .metric-item {
+      padding-left: 20px;
+      border-left: 1px solid var(--hairline-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .metric-item:first-child { padding-left: 0; border-left: none; }
+
+    .metric-label { font-size: 12px; color: var(--text-muted); }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+
+    .metric-delta {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .metric-delta.good { color: var(--positive); }
+    .metric-delta.bad { color: var(--negative); }
+
+    /* =====================================================================
+       HERO MOMENT 1: 3D WebGL Tank Viewport + Floating Lab HUD
+       ===================================================================== */
+    .stage-shell {
       background-color: var(--bg-card);
       border: 1px solid var(--hairline);
-      border-radius: var(--r-card);
-    }
-
-    .ctrl-row {
+      border-radius: var(--r-panel);
+      box-shadow: var(--top-sheen);
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 6px;
     }
 
-    .ctrl-head {
+    .viewport-wrap {
+      position: relative;
+      height: 540px;
+      width: 100%;
+      overflow: hidden;
+      cursor: grab;
+    }
+
+    .viewport-wrap:active { cursor: grabbing; }
+    #threeMount { width: 100%; height: 100%; display: block; }
+
+    /* Floating Minimal HUD Overlays inside 3D Viewport */
+    .hud-tl, .hud-tr, .hud-bl, .hud-br {
+      position: absolute;
+      z-index: 6;
+      pointer-events: auto;
+    }
+
+    .hud-tl { top: 16px; left: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hud-tr { top: 16px; right: 16px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .hud-bl { bottom: 16px; left: 16px; max-width: 390px; }
+    .hud-br { bottom: 16px; right: 16px; display: flex; align-items: center; gap: 10px; }
+
+    .hud-group {
+      background-color: var(--bg-hud);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--r-ctrl);
+      padding: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      box-shadow: var(--shadow-float);
+    }
+
+    .hud-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+
+    .hud-btn:hover { color: var(--text-primary); background-color: var(--bg-raised); }
+
+    .hud-btn.active {
+      background-color: var(--bg-raised);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+    }
+
+    .hud-btn.ir-active {
+      background-color: rgba(var(--copper-rgb), 0.18);
+      border-color: var(--copper);
+      color: var(--copper);
+    }
+
+    .stage-card {
+      background-color: var(--bg-hud);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-float);
+    }
+
+    .stage-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .stage-title {
+      margin: 0 0 4px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .stage-desc {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--text-secondary);
+    }
+
+    .live-strip {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--hairline);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .live-cell span { display: block; font-size: 10px; color: var(--text-muted); }
+    .live-cell strong { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+
+    /* Play/Time Scrubber Pill */
+    .scrub-bar {
+      background-color: var(--bg-hud);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--r-ctrl);
+      padding: 6px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-float);
+    }
+
+    .play-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      background-color: var(--text-primary);
+      color: var(--bg-page);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+    }
+
+    .play-btn:active { transform: scale(0.95); }
+
+    .scrub-time {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-primary);
+      min-width: 56px;
+    }
+
+    /* Tactile Horizontal Instrument Control Deck (Under 3D Viewport) */
+    .control-deck {
+      border-top: 1px solid var(--hairline);
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background-color: var(--bg-card);
+    }
+
+    .deck-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .deck-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: var(--r-ctrl);
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline);
+      gap: 2px;
+    }
+
+    .seg button {
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .seg button:hover { color: var(--text-primary); }
+
+    .seg button.active {
+      background-color: var(--bg-card);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .ml-switch {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      background-color: var(--bg-page);
+      border: 1px solid var(--hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ml-switch span.lbl { font-size: 12.5px; color: var(--text-primary); font-weight: 500; }
+
+    .switch-track {
+      width: 32px;
+      height: 18px;
+      border-radius: 9px;
+      background-color: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      position: relative;
+      transition: background-color 150ms var(--ease);
+    }
+
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background-color: var(--text-secondary);
+      transition: transform 150ms var(--ease), background-color 150ms var(--ease);
+    }
+
+    .ml-switch[aria-checked="true"] .switch-track { background-color: var(--accent); border-color: var(--accent); }
+    .ml-switch[aria-checked="true"] .switch-track::after { transform: translateX(14px); background-color: #ffffff; }
+
+    .deck-sliders {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .dial {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dial-head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       font-size: 12px;
     }
 
-    .ctrl-name {
-      color: var(--text-secondary);
-    }
-
-    .ctrl-val {
+    .dial-head span { color: var(--text-secondary); }
+    .dial-head strong {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-weight: 500;
       color: var(--text-primary);
-      font-size: 12px;
     }
 
     input[type="range"] {
@@ -252,437 +590,115 @@
       height: 14px;
       border-radius: 50%;
       background: var(--text-primary);
-      border: 2px solid var(--bg-sidebar);
-      transition: transform var(--t-fast) var(--ease);
+      border: 2px solid var(--bg-card);
+      transition: transform 120ms var(--ease);
     }
 
-    input[type="range"]::-webkit-slider-thumb:active {
-      transform: scale(0.92);
-    }
+    input[type="range"]::-webkit-slider-thumb:active { transform: scale(0.92); }
 
-    .seg-control {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
-      padding: 4px;
-      background-color: var(--bg-page);
-      border: 1px solid var(--hairline);
-      border-radius: var(--r-ctrl);
-    }
-
-    .seg-btn {
-      height: 28px;
-      border: 1px solid transparent;
-      border-radius: 5px;
-      background: transparent;
-      color: var(--text-secondary);
-      font-size: 12px;
-      cursor: pointer;
-      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-    }
-
-    .seg-btn:hover { color: var(--text-primary); }
-
-    .seg-btn.active {
-      background-color: var(--bg-raised);
-      border-color: var(--hairline-strong);
-      color: var(--text-primary);
-      font-weight: 500;
-    }
-
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 10px;
-      background-color: var(--bg-page);
-      border: 1px solid var(--hairline);
-      border-radius: var(--r-ctrl);
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .toggle-label {
-      font-size: 13px;
-      color: var(--text-primary);
-    }
-
-    .toggle-pill {
-      width: 34px;
-      height: 20px;
-      border-radius: 10px;
-      background-color: var(--bg-raised);
-      border: 1px solid var(--hairline-strong);
-      position: relative;
-      transition: background-color var(--t-fast) var(--ease);
-    }
-
-    .toggle-pill::after {
-      content: "";
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background-color: var(--text-secondary);
-      transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
-    }
-
-    .toggle-row[aria-checked="true"] .toggle-pill {
-      background-color: var(--accent);
-      border-color: var(--accent);
-    }
-
-    .toggle-row[aria-checked="true"] .toggle-pill::after {
-      transform: translateX(14px);
-      background-color: #ffffff;
-    }
-
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .btn {
-      height: 34px;
-      padding: 0 12px;
-      border-radius: var(--r-ctrl);
-      border: 1px solid var(--hairline-strong);
-      background-color: var(--bg-raised);
-      color: var(--text-primary);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
-    }
-
-    .btn:hover { background-color: var(--bg-hover); }
-    .btn:active { transform: scale(0.98); }
-
-    .btn-primary {
-      background-color: var(--text-primary);
-      color: #141415;
-      border-color: transparent;
-    }
-
-    .btn-primary:hover { background-color: #dcdcdc; }
-
-    /* Main Workspace */
-    .main {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .topbar {
-      height: 56px;
-      padding: 0 28px;
-      border-bottom: 1px solid var(--hairline);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      background-color: var(--bg-page);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-
-    .page-title-wrap {
+    /* =====================================================================
+       PANEL & GRAPH LAYOUTS (Asymmetric Editorial Rhythm)
+       ===================================================================== */
+    .section-head {
       display: flex;
       align-items: baseline;
-      gap: 12px;
-    }
-
-    .page-title {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 500;
-      color: var(--text-primary);
-    }
-
-    .page-subtitle {
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-
-    /* Signature Detail: Live Status Dot + Monospace Thermal Readout */
-    .status-strip {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 10px;
-      border-radius: var(--r-ctrl);
-      background-color: var(--bg-card);
-      border: 1px solid var(--hairline);
-      color: var(--text-primary);
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background-color: var(--positive);
-    }
-
-    .status-dot.trip { background-color: var(--negative); }
-
-    .content {
-      padding: 24px 28px 40px;
-      max-width: 1480px;
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-
-    /* Compact Numeric KPI Strip (Numbers Only — Unslop Rule) */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 16px;
-    }
-
-    .kpi-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--hairline);
-      border-radius: var(--r-card);
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .kpi-label {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
-    .kpi-value {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 28px;
-      font-weight: 500;
-      line-height: 1.05;
-      color: var(--text-primary);
-    }
-
-    .kpi-delta {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .kpi-delta.good { color: var(--positive); }
-    .kpi-delta.warn { color: var(--negative); }
-
-    /* Panel Container */
-    .panel {
-      background-color: var(--bg-card);
-      border: 1px solid var(--hairline);
-      border-radius: var(--r-panel);
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .panel-head {
-      display: flex;
-      align-items: center;
       justify-content: space-between;
       gap: 16px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
     }
 
-    .panel-title {
+    .section-title {
       margin: 0;
-      font-size: 15px;
-      font-weight: 500;
+      font-size: 20px;
+      font-weight: 400;
+      letter-spacing: -0.015em;
       color: var(--text-primary);
     }
 
-    .panel-caption {
-      font-size: 13px;
-      color: var(--text-secondary);
-      margin-top: 2px;
-    }
+    .section-note { font-size: 13px; color: var(--text-muted); }
 
-    /* Stage Stepper Bar */
-    .stepper {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .step-btn {
-      height: 30px;
-      padding: 0 10px;
-      border-radius: var(--r-ctrl);
-      border: 1px solid var(--hairline);
-      background-color: var(--bg-page);
-      color: var(--text-secondary);
-      font-size: 12px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
-    }
-
-    .step-btn:hover { color: var(--text-primary); border-color: var(--hairline-strong); }
-
-    .step-btn.active {
-      background-color: var(--bg-raised);
-      border-color: var(--accent);
-      color: var(--text-primary);
-      font-weight: 500;
-    }
-
-    .step-num {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .step-btn.active .step-num { color: var(--accent); }
-
-    /* Moment 1: Live Tank Cross-Section Canvas + Stage Notes */
-    .tank-layout {
+    .grid-observatory {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 280px;
+      grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
       gap: 20px;
       align-items: stretch;
     }
 
-    .canvas-frame {
-      background-color: #101215;
-      border: 1px solid var(--hairline);
-      border-radius: var(--r-card);
-      overflow: hidden;
-      position: relative;
-      min-height: 380px;
+    .grid-ml {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.85fr);
+      gap: 20px;
+      align-items: stretch;
     }
 
-    canvas#tankCanvas {
-      display: block;
-      width: 100%;
-      height: 390px;
+    .grid-bench {
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) minmax(0, 1.45fr);
+      gap: 20px;
+      align-items: stretch;
     }
 
-    .stage-rail {
-      background-color: var(--bg-page);
+    .panel {
+      background-color: var(--bg-card);
       border: 1px solid var(--hairline);
-      border-radius: var(--r-card);
-      padding: 16px;
+      border-radius: var(--r-panel);
+      box-shadow: var(--top-sheen);
+      padding: 22px 24px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
       gap: 16px;
+      position: relative;
+      transition: background-color 220ms var(--ease), border-color 220ms var(--ease);
     }
 
-    .stage-eyebrow {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--accent);
-    }
-
-    .stage-heading {
-      margin: 6px 0 8px;
-      font-size: 15px;
-      font-weight: 500;
-      color: var(--text-primary);
-      line-height: 1.3;
-    }
-
-    .stage-body {
-      margin: 0;
-      font-size: 13px;
-      line-height: 1.55;
-      color: var(--text-secondary);
-    }
-
-    .spec-list {
+    .panel-head {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding-top: 12px;
-      border-top: 1px solid var(--hairline);
-    }
-
-    .spec-row {
-      display: flex;
+      align-items: flex-start;
       justify-content: space-between;
-      font-size: 12px;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
-    .spec-k { color: var(--text-muted); }
-    .spec-v {
+    .panel-h { margin: 0; font-size: 15px; font-weight: 500; color: var(--text-primary); }
+    .panel-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 290px;
+    }
+
+    .chart-box.tall { min-height: 340px; }
+    .chart-box canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+    /* Floating Interactive Chart Tooltip */
+    .chart-tip {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 12;
+      background-color: var(--bg-hud);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--hairline-strong);
+      border-radius: var(--r-ctrl);
+      padding: 8px 10px;
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
       color: var(--text-primary);
+      box-shadow: var(--shadow-float);
+      white-space: nowrap;
+      transition: opacity 120ms var(--ease);
     }
 
-    /* Moment 2: Asymmetric 2/3 Hero Chart + 1/3 Telemetry/Comparison Rail */
-    .analytics-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-      gap: 20px;
-      align-items: start;
-    }
+    .chart-tip.show { opacity: 1; }
+    .tip-head { color: var(--text-muted); margin-bottom: 4px; font-size: 11px; }
+    .tip-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; line-height: 1.55; }
+    .tip-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px; }
 
-    .chart-tabs {
-      display: flex;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
-    .tab-btn {
-      height: 30px;
-      padding: 0 12px;
-      border-radius: var(--r-ctrl);
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-secondary);
-      font-size: 12px;
-      cursor: pointer;
-      transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-    }
-
-    .tab-btn:hover { color: var(--text-primary); background-color: var(--bg-page); }
-
-    .tab-btn.active {
-      background-color: var(--bg-raised);
-      border-color: var(--hairline-strong);
-      color: var(--text-primary);
-      font-weight: 500;
-    }
-
-    canvas#chartCanvas {
-      display: block;
-      width: 100%;
-      height: 320px;
-    }
-
-    .legend-row {
+    .legend {
       display: flex;
       align-items: center;
       gap: 16px;
@@ -691,386 +707,466 @@
       color: var(--text-secondary);
     }
 
-    .leg-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .leg { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 2px; border-radius: 1px; }
 
-    .leg-swatch {
-      width: 12px;
-      height: 2px;
-      border-radius: 1px;
-    }
-
-    /* Comparison Table (Right Rail) */
-    .data-table {
+    /* Benchmark Table */
+    table.bench {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 12.5px;
     }
 
-    .data-table th {
+    table.bench th {
       text-align: left;
       font-weight: 500;
       color: var(--text-muted);
-      padding: 8px 6px;
-      border-bottom: 1px solid var(--hairline);
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--hairline-strong);
     }
 
-    .data-table th.num, .data-table td.num {
+    table.bench td {
+      padding: 12px 8px;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--text-secondary);
+    }
+
+    table.bench th.num, table.bench td.num {
       text-align: right;
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
 
-    .data-table td {
-      padding: 10px 6px;
-      border-bottom: 1px solid var(--hairline);
-      color: var(--text-secondary);
-    }
-
-    .data-table tr.highlight td {
+    table.bench tr.active-row td {
       color: var(--text-primary);
       font-weight: 500;
     }
 
-    .data-table tr:last-child td { border-bottom: none; }
+    table.bench tr:last-child td { border-bottom: none; }
 
-    .bar-track {
-      height: 5px;
-      border-radius: 3px;
-      background-color: var(--bg-raised);
-      overflow: hidden;
-      margin-top: 6px;
-    }
-
-    .bar-fill {
-      height: 100%;
-      border-radius: 3px;
-      background-color: var(--accent);
-    }
-
-    .fluid-bars {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      padding-top: 12px;
+    .ml-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding-top: 10px;
       border-top: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
     }
 
-    .foot-credit {
-      font-size: 12px;
-      color: var(--text-muted);
+    .ml-stat span { display: block; font-size: 11px; color: var(--text-muted); }
+    .ml-stat strong { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+
+    .footer {
+      padding-top: 20px;
+      border-top: 1px solid var(--hairline);
       display: flex;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
-      padding-top: 8px;
-      border-top: 1px solid var(--hairline);
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
     }
 
-    @media (max-width: 1120px) {
-      .shell { grid-template-columns: 1fr; }
-      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--hairline); }
-      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-      .tank-layout, .analytics-grid { grid-template-columns: 1fr; }
+    @media (max-width: 1140px) {
+      .deck-sliders { grid-template-columns: repeat(2, 1fr); }
+      .grid-observatory, .grid-ml, .grid-bench { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
     }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <!-- Left Sidebar -->
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <!-- Quiet Top Instrument Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-glyph" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <rect x="3" y="4" width="18" height="16" rx="2" />
             <line x1="8" y1="8" x2="8" y2="16" />
             <line x1="12" y1="8" x2="12" y2="16" />
             <line x1="16" y1="8" x2="16" y2="16" />
           </svg>
+        </span>
+        <span class="brand-title">Immersion Lab</span>
+        <span class="brand-spec">42U · 650 L</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Sections">
+        <a class="nav-link" href="#tank">3D Tank</a>
+        <a class="nav-link" href="#observatory">Thermal & Flow</a>
+        <a class="nav-link" href="#ml">ML Diagnostics</a>
+        <a class="nav-link" href="#benchmark">Benchmark</a>
+      </nav>
+
+      <div class="top-right">
+        <div class="status-pill" aria-live="polite">
+          <span class="dot" id="topDot"></span>
+          <span id="topStatus">Nominal · 39.8 °C</span>
         </div>
-        <div>
-          <div class="brand-name">Immersion Tank</div>
-          <div class="brand-meta">42U · 40–65 kW · ML + PID</div>
+
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle light and dark theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <span id="themeLabel">Light</span>
+          <span class="keycap">T</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Calm Editorial Title + Unboxed Key Figures -->
+    <section class="hero-head">
+      <div>
+        <h1 class="hero-title">Single-phase immersion <span>ML + PID</span></h1>
+        <p class="hero-sub">
+          Interactive 3D cutaway of a 40–65 kW dielectric server tank driven by a live 3-state ODE solver, 10-minute predictive neural feedforward layer, and anti-windup PID flow controller.
+        </p>
+      </div>
+
+      <div class="metric-strip" aria-label="Headline performance metrics">
+        <div class="metric-item">
+          <span class="metric-label">Peak silicon Tj</span>
+          <span class="metric-val" id="mTj">66.9 °C</span>
+          <span class="metric-delta good" id="mTjD">-6.0 °C vs fixed</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Daily cooling energy</span>
+          <span class="metric-val" id="mKwh">63.7 kWh</span>
+          <span class="metric-delta good" id="mKwhD">-8.5% vs fixed</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Mean facility PUE</span>
+          <span class="metric-val" id="mPue">1.079</span>
+          <span class="metric-delta" id="mIae">IAE 12.9 °C·h · 0 trips</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HERO MOMENT 1: Interactive Three.js 3D Immersion Tank + Tactile Tuning Deck -->
+    <section class="stage-shell" id="tank" aria-label="Interactive 3D Immersion Tank">
+      <div class="viewport-wrap">
+        <div id="threeMount"></div>
+
+        <!-- Top-Left Camera & Thermal IR Controls -->
+        <div class="hud-tl">
+          <div class="hud-group" id="camGroup">
+            <button class="hud-btn active" data-cam="iso">Isometric</button>
+            <button class="hud-btn" data-cam="cutaway">Cutaway</button>
+            <button class="hud-btn" data-cam="top">Top</button>
+            <button class="hud-btn" data-cam="cdu">CDU loop</button>
+          </div>
+          <div class="hud-group">
+            <button class="hud-btn" id="irToggle">Thermal IR <span class="keycap">I</span></button>
+          </div>
+        </div>
+
+        <!-- Top-Right 6-Stage Animated Exploded Assembly Stepper -->
+        <div class="hud-tr">
+          <div class="hud-group" id="stageGroup">
+            <button class="hud-btn" data-stage="1">1 Tank</button>
+            <button class="hud-btn" data-stage="2">2 Fluid</button>
+            <button class="hud-btn" data-stage="3">3 Blades</button>
+            <button class="hud-btn" data-stage="4">4 CDU</button>
+            <button class="hud-btn" data-stage="5">5 Sensors</button>
+            <button class="hud-btn active" data-stage="6">6 ML + PID</button>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Stage Narrative & Live Node Readout -->
+        <div class="hud-bl">
+          <div class="stage-card">
+            <div class="stage-meta">
+              <span id="stageStep">Stage 6 of 6</span>
+              <span id="stageFluidTag">EC-100 · Single-phase</span>
+            </div>
+            <h2 class="stage-title" id="stageTitle">Live ML predictive layer and PID control</h2>
+            <p class="stage-desc" id="stageDesc">
+              Drag to orbit or scroll to zoom. Rising dielectric plumes carry heat off the 8 GPU blades into the overflow weir, VFD pump, and plate heat exchanger.
+            </p>
+            <div class="live-strip">
+              <div class="live-cell"><span>Die Tj</span><strong id="hudTj">62.4 °C</strong></div>
+              <div class="live-cell"><span>Bath Tb</span><strong id="hudTb">39.8 °C</strong></div>
+              <div class="live-cell"><span>Flow</span><strong id="hudFlow">1.74 kg/s</strong></div>
+              <div class="live-cell"><span>Load</span><strong id="hudLoad">45.0 kW</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Synchronized 24h Playback Scrubber -->
+        <div class="hud-br">
+          <div class="scrub-bar">
+            <button class="play-btn" id="btnPlay" type="button" aria-label="Play or pause simulation">
+              <svg id="playIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+              </svg>
+            </button>
+            <input type="range" id="slTime" min="0" max="24" step="0.1" value="13.5" style="width:130px" aria-label="Simulation hour" />
+            <span class="scrub-time" id="scrubTime">13.5 h</span>
+          </div>
         </div>
       </div>
 
-      <div class="side-group">
-        <div class="side-label">Dielectric fluid</div>
-        <div class="seg-control" id="fluidSeg" role="radiogroup" aria-label="Dielectric fluid">
-          <button class="seg-btn active" data-fluid="EC100">EC-100</button>
-          <button class="seg-btn" data-fluid="MineralOil">Mineral oil</button>
-          <button class="seg-btn" data-fluid="Novec7100">Novec 7100</button>
+      <!-- Tactile Horizontal Instrument Control Deck -->
+      <div class="control-deck">
+        <div class="deck-top">
+          <div class="deck-left">
+            <div class="seg" id="fluidSeg" role="radiogroup" aria-label="Dielectric fluid">
+              <button class="active" data-fluid="EC100">EC-100 hydrocarbon</button>
+              <button data-fluid="MineralOil">Mineral oil</button>
+              <button data-fluid="Novec7100">Novec 7100 (2-phase)</button>
+            </div>
+
+            <div class="ml-switch" id="mlSwitch" role="switch" aria-checked="true" tabindex="0">
+              <span class="lbl">ML predictive feedforward</span>
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="keycap">M</span>
+            </div>
+          </div>
+
+          <button class="hud-btn" id="btnReset" style="border-color:var(--hairline-strong);background:var(--bg-page)">Reset parameters</button>
         </div>
-      </div>
 
-      <div class="side-group">
-        <div class="side-label">Controller parameters</div>
-        <div class="ctrl-stack">
-          <div class="toggle-row" id="mlToggle" role="switch" aria-checked="true" tabindex="0">
-            <span class="toggle-label">ML feedforward layer</span>
-            <span class="toggle-pill" aria-hidden="true"></span>
+        <div class="deck-sliders">
+          <div class="dial">
+            <div class="dial-head"><span>Peak rack IT load</span><strong id="vLoad">45 kW</strong></div>
+            <input type="range" id="sLoad" min="15" max="65" step="1" value="45" />
           </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-head">
-              <span class="ctrl-name">Rack IT load</span>
-              <span class="ctrl-val" id="valLoad">45 kW</span>
-            </div>
-            <input type="range" id="slLoad" min="15" max="65" step="1" value="45" />
+          <div class="dial">
+            <div class="dial-head"><span>Bath setpoint Tb</span><strong id="vSp">40.0 °C</strong></div>
+            <input type="range" id="sSp" min="34" max="46" step="0.5" value="40" />
           </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-head">
-              <span class="ctrl-name">Bath setpoint Tb</span>
-              <span class="ctrl-val" id="valSp">40.0 °C</span>
-            </div>
-            <input type="range" id="slSp" min="34" max="46" step="0.5" value="40" />
+          <div class="dial">
+            <div class="dial-head"><span>Proportional Kp</span><strong id="vKp">0.28</strong></div>
+            <input type="range" id="sKp" min="0.05" max="0.80" step="0.01" value="0.28" />
           </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-head">
-              <span class="ctrl-name">Proportional gain Kp</span>
-              <span class="ctrl-val" id="valKp">0.28</span>
-            </div>
-            <input type="range" id="slKp" min="0.05" max="0.80" step="0.01" value="0.28" />
+          <div class="dial">
+            <div class="dial-head"><span>Integral Ki</span><strong id="vKi">0.0018</strong></div>
+            <input type="range" id="sKi" min="0.0002" max="0.0050" step="0.0001" value="0.0018" />
           </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-head">
-              <span class="ctrl-name">Integral gain Ki</span>
-              <span class="ctrl-val" id="valKi">0.0018</span>
-            </div>
-            <input type="range" id="slKi" min="0.0002" max="0.0050" step="0.0001" value="0.0018" />
-          </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-head">
-              <span class="ctrl-name">Derivative gain Kd</span>
-              <span class="ctrl-val" id="valKd">8.5</span>
-            </div>
-            <input type="range" id="slKd" min="0" max="20" step="0.5" value="8.5" />
+          <div class="dial">
+            <div class="dial-head"><span>Derivative Kd</span><strong id="vKd">8.5</strong></div>
+            <input type="range" id="sKd" min="0" max="20" step="0.5" value="8.5" />
           </div>
         </div>
       </div>
+    </section>
 
-      <div class="side-group">
-        <div class="side-label">Simulation playback</div>
-        <div class="btn-row">
-          <button class="btn btn-primary" id="btnPlay">Pause</button>
-          <button class="btn" id="btnReset">Reset</button>
-        </div>
+    <!-- HERO MOMENT 2: Smooth Thermal Observatory + Mirrored Cooling Power Chart -->
+    <section id="observatory">
+      <div class="section-head">
+        <h2 class="section-title">Thermal regulation and cooling overhead</h2>
+        <span class="section-note">Hover any chart to inspect exact values · vertical cursor tracks the 3D tank clock</span>
       </div>
 
-      <div class="side-group">
-        <div class="side-label">Shortcuts</div>
-        <div class="nav-list">
-          <div class="nav-item" style="cursor:default">
-            <span class="nav-left">Build stage 1–6</span>
-            <span class="keycap">1–6</span>
-          </div>
-          <div class="nav-item" style="cursor:default">
-            <span class="nav-left">Toggle ML layer</span>
-            <span class="keycap">M</span>
-          </div>
-          <div class="nav-item" style="cursor:default">
-            <span class="nav-left">Play or pause flow</span>
-            <span class="keycap">Space</span>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Main Content -->
-    <main class="main">
-      <header class="topbar">
-        <div class="page-title-wrap">
-          <h1 class="page-title">Data center immersion cooling</h1>
-          <span class="page-subtitle">Coupled 3-state plant · 24-hour AI workload</span>
-        </div>
-        <div class="status-strip">
-          <span id="topClock">t = 13.5 h</span>
-          <span class="status-badge">
-            <span class="status-dot" id="statusDot"></span>
-            <span id="statusText">Nominal · 39.8 °C</span>
-          </span>
-        </div>
-      </header>
-
-      <div class="content">
-        <!-- 4 Compact Numeric KPI Cards -->
-        <section class="kpi-grid" aria-label="Key thermal and energy metrics">
-          <div class="kpi-card">
-            <span class="kpi-label">Peak silicon junction Tj</span>
-            <span class="kpi-value" id="kpiTj">66.9 °C</span>
-            <span class="kpi-delta good" id="kpiTjDelta">-6.0 °C vs fixed flow</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Peak dielectric bath Tb</span>
-            <span class="kpi-value" id="kpiTb">46.9 °C</span>
-            <span class="kpi-delta good" id="kpiTbDelta">-4.4 °C vs fixed flow</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Daily cooling energy</span>
-            <span class="kpi-value" id="kpiKwh">63.7 kWh</span>
-            <span class="kpi-delta good" id="kpiKwhDelta">-8.5% vs fixed flow</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Mean facility PUE</span>
-            <span class="kpi-value" id="kpiPue">1.079</span>
-            <span class="kpi-delta" id="kpiIae">IAE 12.9 °C·h · 0 trips</span>
-          </div>
-        </section>
-
-        <!-- Moment 1: Live Tank Assembly & Convection Cross-Section -->
-        <section class="panel" aria-label="Interactive tank cross-section">
+      <div class="grid-observatory">
+        <!-- Wide Hero Spline Chart -->
+        <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Physical assembly and live dielectric loop</h2>
-              <div class="panel-caption">Step through how the tank, CDU heat exchanger, sensors, and ML + PID loop are built</div>
+              <h3 class="panel-h" id="heroChartTitle">Dielectric bath temperature Tb (24 h)</h3>
+              <p class="panel-sub" id="heroChartSub">Smooth spline curves from real-time RK2 integration of the 3-state tank plant</p>
             </div>
-            <div class="stepper" id="stepper" role="tablist" aria-label="Build stages">
-              <button class="step-btn" data-stage="1"><span class="step-num">1</span>Tank</button>
-              <button class="step-btn" data-stage="2"><span class="step-num">2</span>Fluid</button>
-              <button class="step-btn" data-stage="3"><span class="step-num">3</span>Blades</button>
-              <button class="step-btn" data-stage="4"><span class="step-num">4</span>CDU</button>
-              <button class="step-btn" data-stage="5"><span class="step-num">5</span>Safety</button>
-              <button class="step-btn active" data-stage="6"><span class="step-num">6</span>ML + PID</button>
+            <div class="seg" id="chartSeg">
+              <button class="active" data-tab="tb">Bath Tb</button>
+              <button data-tab="tj">Silicon Tj</button>
+              <button data-tab="flow">Flow & ML FF</button>
+              <button data-tab="pue">PUE</button>
             </div>
           </div>
 
-          <div class="tank-layout">
-            <div class="canvas-frame">
-              <canvas id="tankCanvas"></canvas>
-            </div>
-
-            <div class="stage-rail">
-              <div>
-                <div class="stage-eyebrow" id="stageEyebrow">Stage 6 of 6</div>
-                <h3 class="stage-heading" id="stageHeading">Live ML predictive layer and PID control</h3>
-                <p class="stage-body" id="stageBody">
-                  A 10-minute lookahead neural layer estimates upcoming AI workload surges and sets feedforward CDU flow m_ff, while the anti-windup PID trims residual bath error around 40.0 °C.
-                </p>
-              </div>
-              <div class="spec-list">
-                <div class="spec-row"><span class="spec-k">Silicon die Tj</span><span class="spec-v" id="specTj">62.4 °C</span></div>
-                <div class="spec-row"><span class="spec-k">Bulk bath Tb</span><span class="spec-v" id="specTb">39.8 °C</span></div>
-                <div class="spec-row"><span class="spec-k">CDU pump flow</span><span class="spec-v" id="specFlow">1.74 kg/s</span></div>
-                <div class="spec-row"><span class="spec-k">Volumetric heat cap</span><span class="spec-v" id="specCap">1,742 kJ/m³K</span></div>
-                <div class="spec-row"><span class="spec-k">Interlock threshold</span><span class="spec-v">Tj 82 °C · Tb 52 °C</span></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Moment 2: Wide 2/3 Hero Chart + 1/3 Telemetry & Fluid Comparison Rail -->
-        <section class="analytics-grid" aria-label="24-hour closed-loop performance">
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title" id="chartTitle">Dielectric bath temperature regulation (24 h)</h2>
-                <div class="panel-caption" id="chartCaption">Recomputed live via RK2 integration of the 3-state ODE plant</div>
-              </div>
-              <div class="chart-tabs" id="chartTabs" role="tablist">
-                <button class="tab-btn active" data-tab="tb">Bath Tb</button>
-                <button class="tab-btn" data-tab="tj">Silicon Tj</button>
-                <button class="tab-btn" data-tab="flow">Pump flow</button>
-                <button class="tab-btn" data-tab="pue">PUE</button>
-                <button class="tab-btn" data-tab="air">Air vs immersion</button>
-              </div>
-            </div>
-
-            <canvas id="chartCanvas"></canvas>
-
-            <div class="legend-row" id="chartLegend"></div>
+          <div class="chart-box tall" id="heroBox">
+            <canvas id="heroChart"></canvas>
+            <div class="chart-tip" id="heroTip"></div>
           </div>
 
-          <div class="panel">
+          <div class="legend" id="heroLegend"></div>
+        </div>
+
+        <!-- Mirrored Cooling Power & Savings Comparison -->
+        <div class="panel">
+          <div class="panel-head">
             <div>
-              <h2 class="panel-title">Controller benchmark</h2>
-              <div class="panel-caption">24-hour AI burst scenario (up to 64 kW)</div>
-            </div>
-
-            <table class="data-table" id="kpiTable">
-              <thead>
-                <tr>
-                  <th>Strategy</th>
-                  <th class="num">Peak Tj</th>
-                  <th class="num">IAE</th>
-                  <th class="num">kWh</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-
-            <div class="fluid-bars">
-              <div class="side-label" style="padding:0">Heat capacity vs air (volumetric)</div>
-              <div>
-                <div class="spec-row"><span class="spec-k">Novec 7100 (2-phase)</span><span class="spec-v">1,786 kJ/m³K</span></div>
-                <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
-              </div>
-              <div>
-                <div class="spec-row"><span class="spec-k">EC-100 hydrocarbon</span><span class="spec-v">1,742 kJ/m³K</span></div>
-                <div class="bar-track"><div class="bar-fill" style="width:97%;background:#7c8594"></div></div>
-              </div>
-              <div>
-                <div class="spec-row"><span class="spec-k">Mineral oil</span><span class="spec-v">1,658 kJ/m³K</span></div>
-                <div class="bar-track"><div class="bar-fill" style="width:92%;background:#5a606c"></div></div>
-              </div>
-              <div>
-                <div class="spec-row"><span class="spec-k">Air (Zenodo baseline)</span><span class="spec-v">1.19 kJ/m³K</span></div>
-                <div class="bar-track"><div class="bar-fill" style="width:2%;background:#5a606c"></div></div>
-              </div>
+              <h3 class="panel-h">Mirrored cooling power</h3>
+              <p class="panel-sub">ML + PID (above) vs Fixed flow baseline (mirrored below)</p>
             </div>
           </div>
-        </section>
 
-        <footer class="foot-credit">
-          <span>EL 5th Sem · Data Center Immersion Cooling (MATLAB, Simulink, R & Python suite)</span>
-          <span>Synthetic 3-state physics model · Air comparison uses measured Zenodo rack exhaust data</span>
-        </footer>
+          <div class="chart-box tall" id="mirrorBox">
+            <canvas id="mirrorChart"></canvas>
+            <div class="chart-tip" id="mirrorTip"></div>
+          </div>
+
+          <div class="legend">
+            <span class="leg"><span class="swatch" style="background:var(--accent)"></span>ML + PID power (kW)</span>
+            <span class="leg"><span class="swatch" style="background:var(--series-mid)"></span>Fixed flow baseline (mirrored)</span>
+          </div>
+        </div>
       </div>
-    </main>
-  </div>
+    </section>
+
+    <!-- HERO MOMENT 3: ML Predictive Layer Diagnostics -->
+    <section id="ml">
+      <div class="section-head">
+        <h2 class="section-title">ML predictive layer diagnostics</h2>
+        <span class="section-note">10-minute lookahead neural predictor evaluated on a chronological 70 / 15 / 15 split</span>
+      </div>
+
+      <div class="grid-ml">
+        <!-- 1. Forecast vs Actual Trace -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-h">10-minute load forecast vs actual</h3>
+              <p class="panel-sub">Shaded corridor shows prediction uncertainty across AI training surges</p>
+            </div>
+          </div>
+          <div class="chart-box" id="mlTraceBox">
+            <canvas id="mlTraceChart"></canvas>
+            <div class="chart-tip" id="mlTraceTip"></div>
+          </div>
+          <div class="legend">
+            <span class="leg"><span class="swatch" style="background:var(--text-primary)"></span>Actual Q_IT (kW)</span>
+            <span class="leg"><span class="swatch" style="background:var(--accent)"></span>ML forecast Q̂_IT (kW)</span>
+          </div>
+        </div>
+
+        <!-- 2. Chronological Parity Scatter (Normal vs Top-10% Safety Tail) -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-h">Chronological test parity</h3>
+              <p class="panel-sub">Top-10% thermal extremes highlighted in copper</p>
+            </div>
+          </div>
+          <div class="chart-box" id="mlParityBox">
+            <canvas id="mlParityChart"></canvas>
+            <div class="chart-tip" id="mlParityTip"></div>
+          </div>
+          <div class="legend">
+            <span class="leg"><span class="swatch" style="background:var(--accent)"></span>Normal load</span>
+            <span class="leg"><span class="swatch" style="background:var(--copper)"></span>Top-10% safety tail</span>
+          </div>
+        </div>
+
+        <!-- 3. Residual Distribution Histogram -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-h">Forecast residual distribution</h3>
+              <p class="panel-sub">Predicted minus actual IT power (kW)</p>
+            </div>
+          </div>
+          <div class="chart-box" id="mlHistBox">
+            <canvas id="mlHistChart"></canvas>
+            <div class="chart-tip" id="mlHistTip"></div>
+          </div>
+          <div class="ml-stats">
+            <div class="ml-stat"><span>RMSE</span><strong>0.88 kW</strong></div>
+            <div class="ml-stat"><span>R² score</span><strong>0.993</strong></div>
+            <div class="ml-stat"><span>Tail RMSE</span><strong>2.04 kW</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Benchmark Table + Zenodo Air-Cooled Uniformity Comparison -->
+    <section id="benchmark">
+      <div class="section-head">
+        <h2 class="section-title">Controller benchmark and air-cooled context</h2>
+        <span class="section-note">Spatial comparison pairs measured Zenodo 2 kW rack exhaust with modeled 40 kW immersion bath</span>
+      </div>
+
+      <div class="grid-bench">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-h">24-hour closed-loop scorecard</h3>
+              <p class="panel-sub">Updates live as you tune PID gains, load, or fluid</p>
+            </div>
+          </div>
+          <table class="bench" id="benchTable">
+            <thead>
+              <tr>
+                <th>Strategy</th>
+                <th class="num">Peak Tj</th>
+                <th class="num">Peak Tb</th>
+                <th class="num">IAE</th>
+                <th class="num">Cool kWh</th>
+                <th class="num">PUE</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-h">Vertical rack uniformity: air vs immersion</h3>
+              <p class="panel-sub">Zenodo measured air exhaust (11.2 °C spread) vs dielectric bath (1.8 °C spread at 20× load)</p>
+            </div>
+          </div>
+          <div class="chart-box" id="airBox" style="min-height:240px">
+            <canvas id="airChart"></canvas>
+            <div class="chart-tip" id="airTip"></div>
+          </div>
+          <div class="legend">
+            <span class="leg"><span class="swatch" style="background:var(--copper)"></span>Air retrofitted (2 kW measured)</span>
+            <span class="leg"><span class="swatch" style="background:var(--series-mid)"></span>Air previous (2 kW measured)</span>
+            <span class="leg"><span class="swatch" style="background:var(--accent)"></span>Immersion bath (40 kW modeled)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>EL 5th Sem · Data Center Immersion Cooling (MATLAB, Simulink, R & Python suite)</span>
+      <span>Design pass guided by unslop by @heydamir (CC BY 4.0) · Synthetic 3-state physics + Zenodo air measurements</span>
+    </footer>
+  </main>
 
   <script>
     // =========================================================================
-    // 1. Unified Physical Parameters (Matches MATLAB, Simulink, R, and Python)
+    // 1. UNIFIED PHYSICAL CONSTANTS & STATE
     // =========================================================================
     const FLUIDS = {
-      EC100:      { label: "EC-100 Hydrocarbon", rho: 810,  cp: 2150, h0: 650,  boil: false, Tboil: 260, cold: [59,130,246], hot: [229,115,65] },
-      MineralOil: { label: "Mineral Oil",        rho: 850,  cp: 1950, h0: 480,  boil: false, Tboil: 280, cold: [120,130,165], hot: [229,95,77] },
-      Novec7100:  { label: "Novec 7100 (2-Ph)",  rho: 1510, cp: 1183, h0: 2800, boil: true,  Tboil: 61,  cold: [76,195,138], hot: [217,155,56] }
-    };
-
-    // Measured Zenodo air-cooled rack exhaust data (from repo results/tables/rack_exhaust_comparison.csv)
-    const ZENODO_AIR = {
-      rackU:   [20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42],
-      prevC:   [24.2, 24.7, 24.5, 23.6, 24.9, 24.2, 25.3, 32.2, 31.6, 33.1, 28.3, 28.6],
-      retroC:  [23.9, 24.7, 24.4, 23.9, 25.3, 24.5, 27.1, 35.1, 34.1, 34.1, 31.6, 30.1],
-      imm40kW: [38.8, 39.0, 39.1, 39.3, 39.4, 39.6, 39.8, 39.9, 40.1, 40.2, 40.4, 40.6]
+      EC100:      { name: "EC-100",     tag: "EC-100 · Single-phase",    rho: 810,  cp: 2150, h0: 650,  boil: false, Tboil: 260, hex: 0x3898ec },
+      MineralOil: { name: "Mineral oil",tag: "Mineral oil · Single-phase",rho: 850, cp: 1950, h0: 480,  boil: false, Tboil: 280, hex: 0x8b95b5 },
+      Novec7100:  { name: "Novec 7100", tag: "Novec 7100 · Two-phase",   rho: 1510, cp: 1183, h0: 2800, boil: true,  Tboil: 61,  hex: 0x3ec98f }
     };
 
     const STAGES = [
-      { n: 1, title: "Insulated stainless tank and leak tray",
-        body: "Fabricate a 304 stainless-steel tank (1.40 m × 0.70 m × 0.85 m) wrapped in 35 mm polyurethane insulation with EPDM seals, an overflow weir, and a secondary spill tray." },
-      { n: 2, title: "Bottom manifold and dielectric fluid fill",
-        body: "Mount a perforated bottom diffuser manifold for laminar upward distribution and fill the tank with 650 L of non-conductive dielectric coolant (>1,400× the volumetric heat capacity of air)." },
+      { n: 1, title: "Insulated stainless tank and spill tray",
+        desc: "304 stainless-steel vessel (1.40 × 0.70 × 0.85 m) wrapped in 35 mm thermal insulation with EPDM seals, overflow weir, and secondary leak containment." },
+      { n: 2, title: "Bottom manifold and 650 L dielectric bath",
+        desc: "Perforated laminar diffuser spans the tank floor, filling the cavity with non-conductive dielectric coolant (>1,400× the volumetric heat capacity of air)." },
       { n: 3, title: "Vertical submerged AI and GPU blades",
-        body: "Strip server chassis fans (eliminating ~12% internal fan draw), install immersion-safe thermal interface pads, and lower 8 high-density blades vertically into the bath." },
-      { n: 4, title: "External CDU pump and plate heat exchanger",
-        body: "Plumb hot overflow dielectric through a variable-speed centrifugal pump into a 316L brazed plate heat exchanger (UA = 6.5 kW/K) rejecting heat to the facility dry cooler." },
-      { n: 5, title: "Telemetry array and hard safety interlock",
-        body: "Install Pt100 RTD sensors (Tj, Tb, Thx, Tamb), a Coriolis flowmeter, and a deterministic safety relay that forces maximum pump flow (2.50 kg/s) if Tj >= 82 °C or Tb >= 52 °C." },
+        desc: "8 fanless high-density server blades lower directly into the bath, transferring heat straight from copper heatsinks into the dielectric medium." },
+      { n: 4, title: "External CDU pump, plate HX, and dry cooler",
+        desc: "Hot top overflow passes through a variable-speed VFD pump into a 316L brazed plate heat exchanger (UA = 6.5 kW/K) rejecting heat to the dry cooler." },
+      { n: 5, title: "RTD thermal probes and hard safety interlock",
+        desc: "Submerged Pt100 probes monitor die Tj and bath Tb continuously; the hardware safety beacon overrides pump flow to 2.50 kg/s if Tj >= 82 °C or Tb >= 52 °C." },
       { n: 6, title: "Live ML predictive layer and PID control",
-        body: "A 10-minute lookahead neural layer estimates upcoming AI workload surges and sets feedforward CDU flow m_ff, while the anti-windup PID trims residual bath error around the setpoint." }
+        desc: "Drag to orbit or scroll to zoom. Rising convective plumes carry heat off the 8 GPU blades while the 10-minute ML layer feeds forward pump flow ahead of bursts." }
     ];
 
+    const ZENODO_AIR = {
+      u: [20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42],
+      prev:  [24.2, 24.7, 24.5, 23.6, 24.9, 24.2, 25.3, 32.2, 31.6, 33.1, 28.3, 28.6],
+      retro: [23.9, 24.7, 24.4, 23.9, 25.3, 24.5, 27.1, 35.1, 34.1, 34.1, 31.6, 30.1],
+      imm:   [38.8, 39.0, 39.1, 39.3, 39.4, 39.6, 39.8, 39.9, 40.1, 40.2, 40.4, 40.6]
+    };
+
     const state = {
+      theme: "dark",
       fluid: "EC100",
       stage: 6,
+      irMode: false,
       tab: "tb",
       loadKw: 45,
       sp: 40.0,
@@ -1079,17 +1175,36 @@
       kd: 8.5,
       useMl: true,
       playing: true,
-      simData: null,
-      clockIdx: 0
+      curHour: 13.5,
+      sim: null,
+      mlDiag: null
     };
 
+    // Seeded deterministic PRNG for reproducible ML diagnostic scatter & residuals
+    function mulberry32(seed) {
+      let a = seed;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function randNormal(rng) {
+      let u = 0, v = 0;
+      while (u === 0) u = rng();
+      while (v === 0) v = rng();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
     // =========================================================================
-    // 2. Real-Time Coupled 3-State RK2 ODE Solver (24 Hours)
+    // 2. LIVE 3-STATE RK2 ODE SOLVER + ML DIAGNOSTIC GENERATOR
     // =========================================================================
-    function runSimulation() {
+    function solveSystem() {
       const f = FLUIDS[state.fluid];
-      const dt = 30.0; // 30s step -> 2,881 points (instant <3ms in browser)
-      const N = Math.floor(24 * 3600 / dt) + 1;
+      const dt = 60.0; // 1-min step -> 1,441 points (<2 ms)
+      const N = 1441;
       const tHr = new Float64Array(N);
       const Qit = new Float64Array(N);
       const Qpred = new Float64Array(N);
@@ -1097,9 +1212,10 @@
 
       const Qnom = 40000.0;
       const scale = state.loadKw / 45.0;
+      const rng = mulberry32(42);
 
       for (let i = 0; i < N; i++) {
-        const h = (i * dt) / 3600.0;
+        const h = i / 60.0;
         tHr[i] = h;
         const diu = 0.62 + 0.20 * Math.sin(2 * Math.PI * (h - 8) / 24) + 0.07 * Math.sin(2 * Math.PI * (h - 16) / 12);
         const s1 = 0.48 * Math.exp(-0.5 * Math.pow((h - 5.5) / 0.55, 2));
@@ -1110,10 +1226,12 @@
         Tamb[i] = 27.0 + 7.5 * Math.sin(2 * Math.PI * (h - 9) / 24);
       }
 
-      const shift = Math.round(600 / dt);
+      // 10-min lookahead ML prediction with realistic calibrated residuals
       for (let i = 0; i < N; i++) {
-        const j = Math.min(N - 1, i + shift);
-        Qpred[i] = 0.93 * Qit[j] + 0.07 * Qit[i];
+        const j = Math.min(N - 1, i + 10);
+        const isHigh = Qit[j] > 48000;
+        const errW = randNormal(rng) * (isHigh ? 1350 : 620);
+        Qpred[i] = Math.min(Math.max(0.95 * Qit[j] + 0.05 * Qit[i] + errW, 8000), 68000);
       }
 
       const Vf = 0.65, Cj = 18000, Cb = f.rho * Vf * f.cp, Chx = 85000;
@@ -1133,7 +1251,7 @@
 
       function simMode(mode) {
         const Tj = new Float64Array(N), Tb = new Float64Array(N), Thx = new Float64Array(N);
-        const md = new Float64Array(N), mff = new Float64Array(N), pue = new Float64Array(N);
+        const md = new Float64Array(N), mff = new Float64Array(N), Pc = new Float64Array(N), pue = new Float64Array(N);
         Tj[0] = 54.0; Tb[0] = 38.0; Thx[0] = 30.0; md[0] = 1.0;
         let ie = 0, ef = 0, ep = 0, trips = 0, iae = 0, coolKwh = 0, sumPue = 0;
         let peakTj = 0, peakTb = 0;
@@ -1146,24 +1264,17 @@
           ep = e;
 
           let u = 1.65, mf = 1.65;
-          if (mode === "pid") {
+          if (mode === "pid" || (mode === "ml_pid" && !state.useMl)) {
             mf = 1.0;
             const uRaw = 1.0 + state.kp * e + state.ki * ie + state.kd * ef;
             u = Math.min(Math.max(uRaw, 0.20), 2.50);
             ie += (e + Kb * (u - uRaw)) * dt;
           } else if (mode === "ml_pid") {
-            if (state.useMl) {
-              mf = Math.min(Math.max(Qpred[i] / (f.cp * 12.0), 0.20), 2.50);
-              const gs = 1.0 + 0.35 * Math.max(0.0, (Qpred[i] - Qnom) / Qnom);
-              const uRaw = mf + (state.kp * gs) * e + state.ki * ie + (state.kd * gs) * ef;
-              u = Math.min(Math.max(uRaw, 0.20), 2.50);
-              ie += (e + Kb * (u - uRaw)) * dt;
-            } else {
-              mf = 1.0;
-              const uRaw = 1.0 + state.kp * e + state.ki * ie + state.kd * ef;
-              u = Math.min(Math.max(uRaw, 0.20), 2.50);
-              ie += (e + Kb * (u - uRaw)) * dt;
-            }
+            mf = Math.min(Math.max(Qpred[i] / (f.cp * 12.0), 0.20), 2.50);
+            const gs = 1.0 + 0.35 * Math.max(0.0, (Qpred[i] - Qnom) / Qnom);
+            const uRaw = mf + (state.kp * gs) * e + state.ki * ie + (state.kd * gs) * ef;
+            u = Math.min(Math.max(uRaw, 0.20), 2.50);
+            ie += (e + Kb * (u - uRaw)) * dt;
           }
 
           if (Tj[i] >= 82.0 || Tb[i] >= 52.0) { u = 2.50; trips++; }
@@ -1176,650 +1287,1204 @@
           Thx[i + 1] = Thx[i] + 0.5 * dt * (d1[2] + d2[2]);
           if (f.boil && Tb[i + 1] > f.Tboil) Tb[i + 1] = f.Tboil;
 
-          const Pc = 450.0 * Math.pow(u, 3) + 0.018 * Math.max(0.0, d1[3]) + 350.0;
-          pue[i] = 1.0 + Pc / Qit[i];
-          coolKwh += (Pc / 1000.0) * (dt / 3600.0);
+          const pcW = 450.0 * Math.pow(u, 3) + 0.018 * Math.max(0.0, d1[3]) + 350.0;
+          Pc[i] = pcW / 1000.0;
+          pue[i] = 1.0 + pcW / Qit[i];
+          coolKwh += Pc[i] * (dt / 3600.0);
           iae += Math.abs(Tb[i] - state.sp) * (dt / 3600.0);
           sumPue += pue[i];
           if (Tj[i] > peakTj) peakTj = Tj[i];
           if (Tb[i] > peakTb) peakTb = Tb[i];
         }
-        md[N - 1] = md[N - 2]; mff[N - 1] = mff[N - 2]; pue[N - 1] = pue[N - 2];
-        return { Tj, Tb, Thx, md, mff, pue, peakTj, peakTb, iae, coolKwh, meanPue: sumPue / (N - 1), trips };
+        md[N - 1] = md[N - 2]; mff[N - 1] = mff[N - 2]; Pc[N - 1] = Pc[N - 2]; pue[N - 1] = pue[N - 2];
+        return { Tj, Tb, Thx, md, mff, Pc, pue, peakTj, peakTb, iae, coolKwh, meanPue: sumPue / (N - 1), trips };
       }
 
-      state.simData = {
-        tHr, Qit, Qpred,
-        fixed: simMode("fixed"),
-        pid: simMode("pid"),
-        ml: simMode("ml_pid")
-      };
-      updateUIReadouts();
-      drawChart();
+      // Build chronological ML parity & residual histogram arrays
+      const scatter = [];
+      const residuals = [];
+      const qKw = Array.from(Qit, v => v / 1000);
+      const sortedQ = [...qKw].sort((a, b) => a - b);
+      const p90 = sortedQ[Math.floor(sortedQ.length * 0.90)];
+      for (let i = 0; i < N; i += 6) {
+        const act = Qit[Math.min(N - 1, i + 10)] / 1000;
+        const prd = Qpred[i] / 1000;
+        const res = prd - act;
+        scatter.push({ act, prd, tail: act >= p90 });
+        residuals.push(res);
+      }
+
+      const bins = 17, rMin = -4.25, rMax = 4.25, bw = (rMax - rMin) / bins;
+      const hist = Array.from({ length: bins }, (_, b) => ({
+        x0: rMin + b * bw, x1: rMin + (b + 1) * bw, mid: rMin + (b + 0.5) * bw, count: 0
+      }));
+      residuals.forEach(r => {
+        const idx = Math.floor((r - rMin) / bw);
+        if (idx >= 0 && idx < bins) hist[idx].count++;
+      });
+
+      state.sim = { tHr, Qit, Qpred, fixed: simMode("fixed"), pid: simMode("pid"), ml: simMode("ml_pid") };
+      state.mlDiag = { scatter, hist };
+
+      updateMetricsAndTable();
+      drawAllCharts();
     }
 
-    function updateUIReadouts() {
-      const { fixed, pid, ml } = state.simData;
-      const f = FLUIDS[state.fluid];
-
-      document.getElementById("kpiTj").textContent = `${ml.peakTj.toFixed(1)} °C`;
+    function updateMetricsAndTable() {
+      const { fixed, pid, ml } = state.sim;
+      document.getElementById("mTj").textContent = `${ml.peakTj.toFixed(1)} °C`;
       const dTj = ml.peakTj - fixed.peakTj;
-      const elTj = document.getElementById("kpiTjDelta");
-      elTj.textContent = `${dTj >= 0 ? "+" : ""}${dTj.toFixed(1)} °C vs fixed flow`;
-      elTj.className = "kpi-delta " + (dTj <= 0 ? "good" : "warn");
+      const elTj = document.getElementById("mTjD");
+      elTj.textContent = `${dTj >= 0 ? "+" : ""}${dTj.toFixed(1)} °C vs fixed`;
+      elTj.className = "metric-delta " + (dTj <= 0 ? "good" : "bad");
 
-      document.getElementById("kpiTb").textContent = `${ml.peakTb.toFixed(1)} °C`;
-      const dTb = ml.peakTb - fixed.peakTb;
-      const elTb = document.getElementById("kpiTbDelta");
-      elTb.textContent = `${dTb >= 0 ? "+" : ""}${dTb.toFixed(1)} °C vs fixed flow`;
-      elTb.className = "kpi-delta " + (dTb <= 0 ? "good" : "warn");
+      document.getElementById("mKwh").textContent = `${ml.coolKwh.toFixed(1)} kWh`;
+      const dPct = ((ml.coolKwh - fixed.coolKwh) / fixed.coolKwh) * 100;
+      const elK = document.getElementById("mKwhD");
+      elK.textContent = `${dPct >= 0 ? "+" : ""}${dPct.toFixed(1)}% vs fixed`;
+      elK.className = "metric-delta " + (dPct <= 0 ? "good" : "bad");
 
-      document.getElementById("kpiKwh").textContent = `${ml.coolKwh.toFixed(1)} kWh`;
-      const pct = ((ml.coolKwh - fixed.coolKwh) / fixed.coolKwh) * 100;
-      const elK = document.getElementById("kpiKwhDelta");
-      elK.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs fixed flow`;
-      elK.className = "kpi-delta " + (pct <= 0 ? "good" : "warn");
+      document.getElementById("mPue").textContent = ml.meanPue.toFixed(3);
+      document.getElementById("mIae").textContent = `IAE ${ml.iae.toFixed(1)} °C·h · ${ml.trips} trips`;
 
-      document.getElementById("kpiPue").textContent = ml.meanPue.toFixed(3);
-      document.getElementById("kpiIae").textContent = `IAE ${ml.iae.toFixed(1)} °C·h · ${ml.trips} trips`;
-
-      // Stage rail specs
-      const volCap = Math.round((f.rho * f.cp) / 1000);
-      document.getElementById("specCap").textContent = `${volCap.toLocaleString()} kJ/m³K`;
-
-      // Benchmark table
-      const tbody = document.querySelector("#kpiTable tbody");
+      const tbody = document.querySelector("#benchTable tbody");
       const rows = [
-        { name: "Fixed flow", r: fixed, hi: false },
-        { name: "Classical PID", r: pid, hi: false },
-        { name: state.useMl ? "ML + PID" : "PID (ML off)", r: ml, hi: true }
+        { name: "Fixed flow", r: fixed, act: false },
+        { name: "Classical PID", r: pid, act: false },
+        { name: state.useMl ? "ML + PID" : "PID (ML off)", r: ml, act: true }
       ];
       tbody.innerHTML = rows.map(row => `
-        <tr class="${row.hi ? "highlight" : ""}">
+        <tr class="${row.act ? "active-row" : ""}">
           <td>${row.name}</td>
           <td class="num">${row.r.peakTj.toFixed(1)} °C</td>
+          <td class="num">${row.r.peakTb.toFixed(1)} °C</td>
           <td class="num">${row.r.iae.toFixed(1)}</td>
           <td class="num">${row.r.coolKwh.toFixed(1)}</td>
+          <td class="num">${row.r.meanPue.toFixed(3)}</td>
         </tr>
       `).join("");
     }
 
     // =========================================================================
-    // 3. Moment 1: Crisp HTML5 Canvas Tank Assembly & Live Convection Loop
+    // 3. INTERACTIVE 3D WEBGL IMMERSION TANK (Three.js)
     // =========================================================================
-    const tankCanvas = document.getElementById("tankCanvas");
-    const tCtx = tankCanvas.getContext("2d");
+    const mount = document.getElementById("threeMount");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, mount.clientWidth / mount.clientHeight, 0.1, 100);
+    camera.position.set(5.4, 3.8, 6.2);
 
-    const tankParticles = Array.from({ length: 48 }, () => ({
-      x: Math.random(), y: Math.random(), speed: 0.7 + Math.random() * 0.6
-    }));
-    const loopParticles = Array.from({ length: 14 }, (_, i) => i / 14);
-    let animTick = 0;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    mount.appendChild(renderer.domElement);
 
-    function lerpRgb(a, b, t) {
-      const k = Math.min(Math.max(t, 0), 1);
-      return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)}, ${Math.round(a[1] + (b[1] - a[1]) * k)}, ${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 13.5;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.target.set(0.55, 0.85, 0);
+
+    // Studio Lighting
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(6, 10, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.camera.left = -6; keyLight.shadow.camera.right = 6;
+    keyLight.shadow.camera.top = 6; keyLight.shadow.camera.bottom = -6;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
+    rimLight.position.set(-6, 4, -5);
+    scene.add(rimLight);
+
+    const tankGlow = new THREE.PointLight(0xd97742, 0.9, 5.5);
+    tankGlow.position.set(-0.6, 1.0, 0);
+    scene.add(tankGlow);
+
+    // Subtle Precision Floor Grid
+    let floorGrid = null;
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x131316, roughness: 0.92, metalness: 0.05 });
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    function rebuildGrid(isLight) {
+      if (floorGrid) scene.remove(floorGrid);
+      floorGrid = new THREE.GridHelper(22, 44, isLight ? 0xcbd5e1 : 0x2c2c32, isLight ? 0xe5e3db : 0x1d1d21);
+      floorGrid.position.y = 0.005;
+      scene.add(floorGrid);
     }
 
-    function drawTankFrame() {
-      const dpr = window.devicePixelRatio || 1;
-      const rect = tankCanvas.getBoundingClientRect();
-      if (tankCanvas.width !== Math.round(rect.width * dpr) || tankCanvas.height !== Math.round(rect.height * dpr)) {
-        tankCanvas.width = Math.round(rect.width * dpr);
-        tankCanvas.height = Math.round(rect.height * dpr);
-      }
-      tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const W = rect.width, H = rect.height;
-      tCtx.clearRect(0, 0, W, H);
+    // Shared PBR Materials
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, metalness: 0.78, roughness: 0.28 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.55, roughness: 0.42 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.85, roughness: 0.25 });
+    const pcbMat = new THREE.MeshStandardMaterial({ color: 0x1b302a, metalness: 0.2, roughness: 0.65 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcfe8ff, transparent: true, opacity: 0.17, roughness: 0.08, metalness: 0.05, depthWrite: false
+    });
+    const fluidMat = new THREE.MeshPhysicalMaterial({
+      color: 0x3898ec, transparent: true, opacity: 0.24, roughness: 0.12, metalness: 0.0, depthWrite: false
+    });
+    const dieMats = [];
+    const hotPipeMat = new THREE.MeshStandardMaterial({ color: 0xd97742, metalness: 0.5, roughness: 0.35 });
+    const coldPipeMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.5, roughness: 0.35 });
 
+    // --- Assembly Groups (animated smoothly per stage 1..6) ---
+    const gTank = new THREE.Group(); gTank.position.set(-0.7, 0, 0); scene.add(gTank);
+    const gFluid = new THREE.Group(); gTank.add(gFluid);
+    const gBlades = new THREE.Group(); gTank.add(gBlades);
+    const gCdu = new THREE.Group(); scene.add(gCdu);
+    const gSensors = new THREE.Group(); scene.add(gSensors);
+
+    // STAGE 1: Leak tray + Brushed Stainless Cutaway Tank + Hinged Glass Lid
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.9), darkMetalMat);
+    tray.position.y = 0.06; tray.receiveShadow = true; tray.castShadow = true;
+    gTank.add(tray);
+
+    const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 1.6), steelMat);
+    floorSlab.position.y = 0.18; floorSlab.castShadow = true; floorSlab.receiveShadow = true;
+    gTank.add(floorSlab);
+
+    // Back, left, right brushed steel walls + front cutaway clear glass panel
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.62, 0.08), steelMat);
+    backWall.position.set(0, 1.02, -0.76); backWall.castShadow = true;
+    gTank.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 1.6), steelMat);
+    leftWall.position.set(-1.41, 1.02, 0); leftWall.castShadow = true;
+    gTank.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.62, 1.6), steelMat);
+    rightWall.position.set(1.41, 1.02, 0); rightWall.castShadow = true;
+    gTank.add(rightWall);
+
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.56, 0.03), glassMat);
+    frontGlass.position.set(0, 1.02, 0.78);
+    gTank.add(frontGlass);
+
+    // Top brushed rim frame + Hinged Lid pivot
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 1.84, -0.78);
+    const lidGlass = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.04, 1.56), glassMat);
+    lidGlass.position.set(0, 0.02, 0.78);
+    const lidFrame = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.05, 0.08), steelMat);
+    lidFrame.position.set(0, 0.02, 1.54);
+    lidPivot.add(lidGlass, lidFrame);
+    gTank.add(lidPivot);
+
+    // STAGE 2: Perforated Bottom Diffuser Manifold + Translucent Fluid Volume + Condenser Coil
+    const manifold = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.11, 1.25), coldPipeMat);
+    manifold.position.set(0, 0.30, 0);
+    gFluid.add(manifold);
+
+    const fluidVol = new THREE.Mesh(new THREE.BoxGeometry(2.70, 1.32, 1.46), fluidMat);
+    fluidVol.position.set(0, 1.00, 0);
+    gFluid.add(fluidVol);
+
+    // Subtle surface meniscus plane
+    const meniscus = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.70, 1.46, 16, 8),
+      new THREE.MeshPhysicalMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.32, side: THREE.DoubleSide, roughness: 0.1 })
+    );
+    meniscus.rotation.x = -Math.PI / 2;
+    meniscus.position.set(0, 1.66, 0);
+    gFluid.add(meniscus);
+
+    // Top vapor condenser coil (visible especially for Two-Phase Novec 7100)
+    const coilGroup = new THREE.Group();
+    for (let c = -2; c <= 2; c++) {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.45, 10), copperMat);
+      tube.rotation.z = Math.PI / 2;
+      tube.position.set(0, 1.74, c * 0.24);
+      coilGroup.add(tube);
+    }
+    gFluid.add(coilGroup);
+
+    // STAGE 3: 8 Detailed Vertical Submerged AI/GPU Server Blades
+    for (let i = 0; i < 8; i++) {
+      const bx = -1.12 + i * 0.32;
+      const blade = new THREE.Group();
+      blade.position.set(bx, 1.02, 0);
+
+      // PCB board
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.12, 1.18), pcbMat);
+      pcb.castShadow = true;
+      blade.add(pcb);
+
+      // Brushed blade top rail handle
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 1.24), steelMat);
+      rail.position.y = 0.58;
+      blade.add(rail);
+
+      // Copper passive finned heatsink block
+      const hs = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.82), copperMat);
+      hs.position.set(0.05, -0.02, 0);
+      blade.add(hs);
+
+      // Dual glowing silicon GPU dies (color driven live by Tj!)
+      const dMat = new THREE.MeshStandardMaterial({ color: 0xd97742, emissive: 0xd97742, emissiveIntensity: 0.45, roughness: 0.25 });
+      dieMats.push(dMat);
+      const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.26), dMat);
+      die1.position.set(0.055, 0.16, -0.22);
+      const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.26), dMat);
+      die2.position.set(0.055, -0.20, 0.22);
+      blade.add(die1, die2);
+
+      gBlades.add(blade);
+    }
+
+    // STAGE 4: External CDU — Hot Weir Pipe, VFD Pump + Spinning Rotor, Brazed Plate HX, Dry Cooler
+    // Hot pipe segments: Tank right wall -> Pump -> HX
+    function addPipe(p1, p2, mat, r = 0.055) {
+      const v1 = new THREE.Vector3(...p1), v2 = new THREE.Vector3(...p2);
+      const dir = new THREE.Vector3().subVectors(v2, v1);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 14), mat);
+      cyl.position.copy(v1).add(v2).multiplyScalar(0.5);
+      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      cyl.castShadow = true;
+      gCdu.add(cyl);
+    }
+
+    addPipe([0.74, 1.50, 0.2], [1.65, 1.50, 0.2], hotPipeMat);
+    addPipe([1.65, 1.50, 0.2], [1.65, 0.85, 0.2], hotPipeMat);
+    addPipe([1.65, 0.85, 0.2], [2.45, 0.85, 0.2], hotPipeMat);
+
+    // Cold return pipe: HX -> Tank bottom manifold
+    addPipe([2.45, 0.34, -0.2], [2.45, 0.30, 0.0], coldPipeMat);
+    addPipe([2.45, 0.30, 0.0], [0.74, 0.30, 0.0], coldPipeMat);
+
+    // VFD Centrifugal Pump Housing + Spinning 3D Impeller Rotor
+    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 24), darkMetalMat);
+    pumpBody.rotation.x = Math.PI / 2;
+    pumpBody.position.set(1.65, 0.85, 0.2);
+    pumpBody.castShadow = true;
+    gCdu.add(pumpBody);
+
+    const pumpRotor = new THREE.Group();
+    pumpRotor.position.set(1.65, 0.85, 0.32);
+    for (let k = 0; k < 4; k++) {
+      const vane = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 0.04), coldPipeMat);
+      vane.rotation.z = (k * Math.PI) / 4;
+      pumpRotor.add(vane);
+    }
+    gCdu.add(pumpRotor);
+
+    // Brazed Plate Heat Exchanger (stacked 316L stainless plates)
+    const hxBase = new THREE.Group();
+    hxBase.position.set(2.55, 0.74, 0);
+    for (let p = 0; p < 11; p++) {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.96, 0.56), p % 2 === 0 ? steelMat : darkMetalMat);
+      plate.position.x = -0.24 + p * 0.048;
+      plate.castShadow = true;
+      hxBase.add(plate);
+    }
+    gCdu.add(hxBase);
+
+    // Secondary Facility Dry Cooler + Dual Spinning Fans
+    const dcUnit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.35, 1.15), darkMetalMat);
+    dcUnit.position.set(3.65, 0.72, 0);
+    dcUnit.castShadow = true;
+    gCdu.add(dcUnit);
+
+    addPipe([2.80, 1.05, 0.15], [3.30, 1.05, 0.15], hotPipeMat, 0.038);
+    addPipe([2.80, 0.45, -0.15], [3.30, 0.45, -0.15], coldPipeMat, 0.038);
+
+    const dcFans = [];
+    [-0.30, 0.30].forEach(fz => {
+      const fan = new THREE.Group();
+      fan.position.set(4.04, 0.85, fz);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.44, 0.07), steelMat);
+        blade.rotation.x = (b * Math.PI) / 3;
+        fan.add(blade);
+      }
+      gCdu.add(fan);
+      dcFans.push(fan);
+    });
+
+    // STAGE 5: RTD Thermal Probe Rods + Safety Interlock Beacon Column
+    [-1.4, -0.7, 0.0].forEach(px => {
+      const probe = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 8), copperMat);
+      probe.position.set(px, 1.25, -0.58);
+      gSensors.add(probe);
+    });
+    const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 10), darkMetalMat);
+    beaconPole.position.set(0.62, 2.08, -0.68);
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x4cc38a, emissive: 0x4cc38a, emissiveIntensity: 0.7 });
+    const beaconLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.14, 16), beaconMat);
+    beaconLamp.position.set(0.62, 2.38, -0.68);
+    gSensors.add(beaconPole, beaconLamp);
+
+    // STAGE 6: 360 3D Convective Fluid Plume / Boiling Vapor Particles
+    const P_COUNT = 360;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(P_COUNT * 3);
+    const pCol = new Float32Array(P_COUNT * 3);
+    const pSpd = new Float32Array(P_COUNT);
+    for (let i = 0; i < P_COUNT; i++) {
+      pPos[i * 3]     = -0.7 + (Math.random() - 0.5) * 2.45;
+      pPos[i * 3 + 1] = 0.38 + Math.random() * 1.22;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 1.28;
+      pSpd[i] = 0.65 + Math.random() * 0.75;
+    }
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    pGeo.setAttribute("color", new THREE.BufferAttribute(pCol, 3));
+    const pMat = new THREE.PointsMaterial({ size: 0.055, vertexColors: true, transparent: true, opacity: 0.88 });
+    const plumePoints = new THREE.Points(pGeo, pMat);
+    scene.add(plumePoints);
+
+    // CDU External Pipe Flow Beads (moving along the hot & cold loop)
+    const pipePath = [
+      new THREE.Vector3(0.74, 1.50, 0.2), new THREE.Vector3(1.65, 1.50, 0.2),
+      new THREE.Vector3(1.65, 0.85, 0.2), new THREE.Vector3(2.45, 0.85, 0.2),
+      new THREE.Vector3(2.45, 0.30, 0.0), new THREE.Vector3(0.74, 0.30, 0.0)
+    ];
+    const beadMeshes = [];
+    const beadT = [];
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      gCdu.add(m);
+      beadMeshes.push(m);
+      beadT.push(i / 14);
+    }
+
+    // Camera Presets (smooth lerp)
+    const CAM_PRESETS = {
+      iso:     { pos: new THREE.Vector3(5.4, 3.8, 6.2), target: new THREE.Vector3(0.6, 0.9, 0) },
+      cutaway: { pos: new THREE.Vector3(-0.7, 1.55, 4.9), target: new THREE.Vector3(-0.7, 1.0, 0) },
+      top:     { pos: new THREE.Vector3(0.5, 7.6, 1.4), target: new THREE.Vector3(0.5, 0.8, 0) },
+      cdu:     { pos: new THREE.Vector3(2.9, 2.2, 4.4), target: new THREE.Vector3(2.3, 0.9, 0) }
+    };
+    let camLerp = null;
+
+    function applyThemeTo3D() {
+      const isLight = state.theme === "light";
+      scene.background = new THREE.Color(isLight ? 0xeeece6 : 0x121215);
+      floorMat.color.setHex(isLight ? 0xe7e5de : 0x131316);
+      ambientLight.intensity = isLight ? 0.85 : 0.55;
+      keyLight.intensity = isLight ? 1.5 : 1.35;
+      rebuildGrid(isLight);
+    }
+
+    function thermalColorRGB(norm) {
+      // FLIR-inspired palette when IR mode is active, or Cobalt->Copper in normal mode
+      const k = Math.min(Math.max(norm, 0), 1);
+      if (state.irMode) {
+        if (k < 0.35) return [0.15 + k * 0.6, 0.08, 0.55 + k * 0.9];
+        if (k < 0.70) return [0.75 + (k - 0.35) * 0.7, 0.15 + (k - 0.35) * 1.4, 0.45 - (k - 0.35) * 1.1];
+        return [1.0, 0.68 + (k - 0.70) * 1.0, 0.12 + (k - 0.70) * 2.4];
+      }
       const f = FLUIDS[state.fluid];
-      const stg = state.stage;
-      const sim = state.simData;
-      const idx = state.clockIdx % sim.tHr.length;
-      const curTj = sim.ml.Tj[idx];
-      const curTb = sim.ml.Tb[idx];
-      const curFlow = sim.ml.md[idx];
-      const curHr = sim.tHr[idx];
+      const cold = f.boil ? [0.24, 0.78, 0.56] : [0.23, 0.51, 0.96];
+      const hot  = [0.88, 0.44, 0.24];
+      return [
+        cold[0] + (hot[0] - cold[0]) * k,
+        cold[1] + (hot[1] - cold[1]) * k,
+        cold[2] + (hot[2] - cold[2]) * k
+      ];
+    }
 
-      // Update live topbar & rail telemetry
-      document.getElementById("topClock").textContent = `t = ${curHr.toFixed(1)} h`;
+    // Smooth animation loop
+    const clock = new THREE.Clock();
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const dtFrame = Math.min(clock.getDelta(), 0.05);
+      const tNow = clock.elapsedTime;
+
+      // Advance simulation clock smoothly when playing
+      if (state.playing && state.sim) {
+        state.curHour = (state.curHour + dtFrame * 1.15) % 24.0;
+        document.getElementById("slTime").value = state.curHour.toFixed(1);
+        document.getElementById("scrubTime").textContent = `${state.curHour.toFixed(1)} h`;
+      }
+
+      const sim = state.sim;
+      const idx = Math.min(sim.tHr.length - 1, Math.round(state.curHour * 60));
+      const curTj = sim.ml.Tj[idx], curTb = sim.ml.Tb[idx], curFlow = sim.ml.md[idx], curQ = sim.Qit[idx] / 1000;
       const tripped = curTj >= 82 || curTb >= 52;
-      document.getElementById("statusDot").className = "status-dot" + (tripped ? " trip" : "");
-      document.getElementById("statusText").textContent = `${tripped ? "Interlock" : "Nominal"} · ${curTb.toFixed(1)} °C`;
-      document.getElementById("specTj").textContent = `${curTj.toFixed(1)} °C`;
-      document.getElementById("specTb").textContent = `${curTb.toFixed(1)} °C`;
-      document.getElementById("specFlow").textContent = `${curFlow.toFixed(2)} kg/s`;
 
-      // Coordinate proportions
-      const tx = W * 0.06, ty = H * 0.14, tw = W * 0.46, th = H * 0.68;
+      // Update live HUD readouts
+      document.getElementById("hudTj").textContent = `${curTj.toFixed(1)} °C`;
+      document.getElementById("hudTb").textContent = `${curTb.toFixed(1)} °C`;
+      document.getElementById("hudFlow").textContent = `${curFlow.toFixed(2)} kg/s`;
+      document.getElementById("hudLoad").textContent = `${curQ.toFixed(1)} kW`;
+      document.getElementById("topDot").className = "dot" + (tripped ? " trip" : "");
+      document.getElementById("topStatus").textContent = `${tripped ? "Interlock" : "Nominal"} · ${curTb.toFixed(1)} °C · ${state.curHour.toFixed(1)} h`;
 
-      // Subtle calibration grid
-      tCtx.strokeStyle = "rgba(237,237,237,0.03)";
-      tCtx.lineWidth = 1;
-      for (let gx = 24; gx < W; gx += 32) { tCtx.beginPath(); tCtx.moveTo(gx, 0); tCtx.lineTo(gx, H); tCtx.stroke(); }
-      for (let gy = 24; gy < H; gy += 32) { tCtx.beginPath(); tCtx.moveTo(0, gy); tCtx.lineTo(W, gy); tCtx.stroke(); }
+      // Smooth 6-Stage Exploded Assembly Transitions
+      const stg = state.stage;
+      const lerp = (a, b, r) => a + (b - a) * r;
+      const spd = Math.min(dtFrame * 6.5, 1);
 
-      // Stage 1: Secondary spill tray + Insulated 304 Stainless Tank
-      tCtx.fillStyle = "#181a1f";
-      tCtx.strokeStyle = "rgba(237,237,237,0.16)";
-      tCtx.lineWidth = 1.5;
-      tCtx.fillRect(tx - 10, ty + th + 6, tw + 20, 14);
-      tCtx.strokeRect(tx - 10, ty + th + 6, tw + 20, 14);
+      // Lid opens in stages 1-3, closes in 4-6
+      lidPivot.rotation.x = lerp(lidPivot.rotation.x, stg <= 3 ? -0.95 : 0.0, spd);
 
-      // Outer insulation jacket
-      tCtx.fillStyle = "#202227";
-      tCtx.strokeStyle = "rgba(237,237,237,0.22)";
-      tCtx.beginPath();
-      tCtx.roundRect(tx, ty, tw, th, 8);
-      tCtx.fill();
-      tCtx.stroke();
+      // Fluid appears in stage >= 2
+      gFluid.visible = stg >= 2;
+      gFluid.scale.y = lerp(gFluid.scale.y, stg >= 2 ? 1.0 : 0.02, spd);
+      coilGroup.visible = FLUIDS[state.fluid].boil || stg >= 4;
 
-      // Inner stainless cavity
-      const ix = tx + 10, iy = ty + 10, iw = tw - 20, ih = th - 20;
-      tCtx.fillStyle = "#0e1013";
-      tCtx.fillRect(ix, iy, iw, ih);
-      tCtx.strokeStyle = "rgba(237,237,237,0.14)";
-      tCtx.strokeRect(ix, iy, iw, ih);
+      // Blades lower smoothly into tank in stage >= 3
+      gBlades.visible = stg >= 3;
+      gBlades.position.y = lerp(gBlades.position.y, stg >= 3 ? 0.0 : 1.4, spd);
 
-      // Tank lid (open in stages 1-3, closed in 4-6)
-      tCtx.strokeStyle = "#85858b";
-      tCtx.lineWidth = 3;
-      tCtx.beginPath();
-      if (stg <= 3) {
-        tCtx.moveTo(tx, ty); tCtx.lineTo(tx + tw * 0.28, ty - 26);
+      // CDU slides in smoothly in stage >= 4
+      gCdu.visible = stg >= 4;
+      gCdu.position.x = lerp(gCdu.position.x, stg >= 4 ? 0.0 : 2.2, spd);
+
+      // Sensors drop in smoothly in stage >= 5
+      gSensors.visible = stg >= 5;
+      gSensors.position.y = lerp(gSensors.position.y, stg >= 5 ? 0.0 : 1.2, spd);
+
+      // Fluid & Thermal IR Material Shading
+      const fObj = FLUIDS[state.fluid];
+      if (state.irMode) {
+        fluidMat.color.setHex(0x6d28d9);
+        fluidMat.opacity = 0.22;
+        steelMat.color.setHex(0x282838);
       } else {
-        tCtx.moveTo(tx, ty - 3); tCtx.lineTo(tx + tw, ty - 3);
-      }
-      tCtx.stroke();
-
-      // Stage 2: Dielectric Fluid Bath + Bottom Diffuser Manifold
-      if (stg >= 2) {
-        const grad = tCtx.createLinearGradient(0, iy + ih, 0, iy + 18);
-        const hotIntensity = stg >= 3 ? Math.min(Math.max((curTb - 32) / 18, 0.25), 0.9) : 0.15;
-        grad.addColorStop(0, `rgba(${f.cold[0]},${f.cold[1]},${f.cold[2]},0.22)`);
-        grad.addColorStop(1, `rgba(${f.hot[0]},${f.hot[1]},${f.hot[2]},${0.18 + hotIntensity * 0.22})`);
-        tCtx.fillStyle = grad;
-        tCtx.fillRect(ix + 1, iy + 18, iw - 2, ih - 19);
-
-        // Fluid surface meniscus line
-        tCtx.strokeStyle = `rgba(${f.cold[0]},${f.cold[1]},${f.cold[2]},0.55)`;
-        tCtx.lineWidth = 1.5;
-        tCtx.beginPath();
-        tCtx.moveTo(ix + 1, iy + 18);
-        tCtx.lineTo(ix + iw - 1, iy + 18);
-        tCtx.stroke();
-
-        // Bottom perforated diffuser manifold
-        tCtx.fillStyle = "#1d3557";
-        tCtx.strokeStyle = "rgba(59,130,246,0.6)";
-        tCtx.lineWidth = 1;
-        tCtx.fillRect(ix + 10, iy + ih - 18, iw - 20, 12);
-        tCtx.strokeRect(ix + 10, iy + ih - 18, iw - 20, 12);
-
-        // Overflow weir on right wall
-        tCtx.fillStyle = "#19191b";
-        tCtx.strokeStyle = "rgba(237,237,237,0.22)";
-        tCtx.fillRect(ix + iw - 18, iy + 22, 17, 36);
-        tCtx.strokeRect(ix + iw - 18, iy + 22, 17, 36);
+        fluidMat.color.setHex(fObj.hex);
+        fluidMat.opacity = 0.22;
+        steelMat.color.setHex(state.theme === "light" ? 0x8a919e : 0x6b7280);
       }
 
-      // Stage 3: 8 Submerged Vertical Server Blades
-      if (stg >= 3) {
-        const nBlades = 8;
-        const padX = 24;
-        const gap = (iw - padX * 2 - 18) / nBlades;
-        const bw = Math.min(gap * 0.62, 22);
-        const heatT = Math.min(Math.max((curTj - 48) / 30, 0.1), 1.0);
-        const dieCol = lerpRgb([217, 155, 56], [229, 72, 77], heatT);
+      // GPU silicon die glow proportional to live Tj
+      const heatNorm = Math.min(Math.max((curTj - 45) / 35, 0.1), 1.0);
+      const [dr, dg, db] = thermalColorRGB(0.35 + heatNorm * 0.65);
+      dieMats.forEach(m => {
+        m.color.setRGB(dr, dg, db);
+        m.emissive.setRGB(dr, dg, db);
+        m.emissiveIntensity = state.irMode ? (0.85 + heatNorm * 0.7) : (0.30 + heatNorm * 0.55);
+      });
+      tankGlow.color.setRGB(dr, dg, db);
+      tankGlow.intensity = state.irMode ? 1.5 : (0.5 + heatNorm * 0.8);
 
-        for (let b = 0; b < nBlades; b++) {
-          const bx = ix + padX + b * gap;
-          const by = iy + 44;
-          const bh = ih - 78;
-          tCtx.fillStyle = "#1b1d22";
-          tCtx.strokeStyle = "rgba(237,237,237,0.20)";
-          tCtx.lineWidth = 1;
-          tCtx.fillRect(bx, by, bw, bh);
-          tCtx.strokeRect(bx, by, bw, bh);
+      // Beacon lamp color
+      beaconMat.color.setHex(tripped ? 0xe5484d : 0x4cc38a);
+      beaconMat.emissive.setHex(tripped ? 0xe5484d : 0x4cc38a);
 
-          // Silicon dies (CPU/GPU heat sources)
-          tCtx.fillStyle = dieCol;
-          tCtx.fillRect(bx + 4, by + bh * 0.22, bw - 8, bh * 0.22);
-          tCtx.fillRect(bx + 4, by + bh * 0.56, bw - 8, bh * 0.22);
-        }
-      }
-
-      // Stage 4: External CDU Loop (VFD Pump + Plate Heat Exchanger + Dry Cooler)
-      const pumpX = tx + tw + W * 0.11, pumpY = ty + th * 0.52;
-      const hxX = tx + tw + W * 0.22, hxY = ty + th * 0.34, hxW = W * 0.09, hxH = th * 0.36;
-      const dcX = tx + tw + W * 0.35, dcY = hxY, dcW = W * 0.09, dcH = hxH;
-
+      // Pump rotor & dry cooler fans spin proportional to live mass flow rate
       if (stg >= 4) {
-        // Hot pipe: weir -> pump -> HX
-        tCtx.strokeStyle = "rgba(229,115,65,0.75)";
-        tCtx.lineWidth = 3.5;
-        tCtx.beginPath();
-        tCtx.moveTo(tx + tw, iy + 40);
-        tCtx.lineTo(pumpX, iy + 40);
-        tCtx.lineTo(pumpX, pumpY);
-        tCtx.lineTo(hxX, pumpY);
-        tCtx.stroke();
+        pumpRotor.rotation.z -= dtFrame * (2.5 + curFlow * 5.2);
+        dcFans.forEach(fan => { fan.rotation.x += dtFrame * (3.0 + curFlow * 3.5); });
 
-        // Cold return pipe: HX -> bottom manifold
-        tCtx.strokeStyle = "rgba(59,130,246,0.78)";
-        tCtx.lineWidth = 3.5;
-        tCtx.beginPath();
-        tCtx.moveTo(hxX + hxW * 0.5, hxY + hxH);
-        tCtx.lineTo(hxX + hxW * 0.5, ty + th - 12);
-        tCtx.lineTo(tx + tw, ty + th - 12);
-        tCtx.stroke();
-
-        // VFD Pump body + rotating impeller
-        tCtx.fillStyle = "#19191b";
-        tCtx.strokeStyle = "rgba(237,237,237,0.35)";
-        tCtx.lineWidth = 1.5;
-        tCtx.beginPath();
-        tCtx.arc(pumpX, pumpY, 20, 0, Math.PI * 2);
-        tCtx.fill();
-        tCtx.stroke();
-
-        const impAngle = animTick * (0.06 + 0.06 * curFlow);
-        tCtx.strokeStyle = "#3b82f6";
-        tCtx.lineWidth = 2;
-        for (let k = 0; k < 4; k++) {
-          const a = impAngle + (k * Math.PI) / 2;
-          tCtx.beginPath();
-          tCtx.moveTo(pumpX, pumpY);
-          tCtx.lineTo(pumpX + Math.cos(a) * 13, pumpY + Math.sin(a) * 13);
-          tCtx.stroke();
-        }
-
-        // Plate Heat Exchanger (CDU)
-        tCtx.fillStyle = "#19191b";
-        tCtx.strokeStyle = "rgba(237,237,237,0.3)";
-        tCtx.lineWidth = 1.5;
-        tCtx.beginPath();
-        tCtx.roundRect(hxX, hxY, hxW, hxH, 6);
-        tCtx.fill();
-        tCtx.stroke();
-        tCtx.strokeStyle = "rgba(237,237,237,0.14)";
-        tCtx.lineWidth = 1;
-        for (let p = 1; p <= 6; p++) {
-          const py = hxY + (hxH * p) / 7;
-          tCtx.beginPath(); tCtx.moveTo(hxX + 8, py); tCtx.lineTo(hxX + hxW - 8, py); tCtx.stroke();
-        }
-
-        // Dry Cooler
-        tCtx.fillStyle = "#16191e";
-        tCtx.strokeStyle = "rgba(237,237,237,0.22)";
-        tCtx.beginPath();
-        tCtx.roundRect(dcX, dcY, dcW, dcH, 6);
-        tCtx.fill();
-        tCtx.stroke();
-
-        // Secondary water lines between HX and Dry Cooler
-        tCtx.strokeStyle = "rgba(229,115,65,0.5)"; tCtx.lineWidth = 2;
-        tCtx.beginPath(); tCtx.moveTo(hxX + hxW, hxY + 24); tCtx.lineTo(dcX, hxY + 24); tCtx.stroke();
-        tCtx.strokeStyle = "rgba(59,130,246,0.5)";
-        tCtx.beginPath(); tCtx.moveTo(hxX + hxW, hxY + hxH - 24); tCtx.lineTo(dcX, hxY + hxH - 24); tCtx.stroke();
-
-        // Labels (quiet mono)
-        tCtx.fillStyle = "#a1a1a6";
-        tCtx.font = "11px 'IBM Plex Mono', monospace";
-        tCtx.textAlign = "center";
-        tCtx.fillText(`Pump ${curFlow.toFixed(2)} kg/s`, pumpX, pumpY + 36);
-        tCtx.fillText("Plate HX", hxX + hxW / 2, hxY - 8);
-        tCtx.fillText("Dry cooler", dcX + dcW / 2, dcY - 8);
-      }
-
-      // Stage 5: Sensors & Safety Interlock Box
-      if (stg >= 5) {
-        const pts = [
-          { x: ix + iw * 0.45, y: iy + ih * 0.42, l: "Tj" },
-          { x: ix + iw * 0.80, y: iy + 34, l: "Tb" },
-          { x: tx + tw + 26, y: ty + th - 12, l: "Thx" }
-        ];
-        pts.forEach(pt => {
-          tCtx.fillStyle = "#d99b38";
-          tCtx.beginPath(); tCtx.arc(pt.x, pt.y, 4, 0, Math.PI * 2); tCtx.fill();
-          tCtx.fillStyle = "#ededed";
-          tCtx.font = "11px 'IBM Plex Mono', monospace";
-          tCtx.textAlign = "center";
-          tCtx.fillText(pt.l, pt.x, pt.y - 8);
-        });
-
-        // Safety interlock block
-        tCtx.fillStyle = "#19191b";
-        tCtx.strokeStyle = tripped ? "#e5484d" : "rgba(237,237,237,0.2)";
-        tCtx.lineWidth = 1.2;
-        tCtx.beginPath();
-        tCtx.roundRect(tx + tw + 18, ty, W * 0.17, 46, 6);
-        tCtx.fill();
-        tCtx.stroke();
-        tCtx.fillStyle = tripped ? "#e5484d" : "#a1a1a6";
-        tCtx.font = "11px 'IBM Plex Sans', sans-serif";
-        tCtx.textAlign = "left";
-        tCtx.fillText("Safety interlock", tx + tw + 28, ty + 18);
-        tCtx.fillStyle = "#85858b";
-        tCtx.font = "10.5px 'IBM Plex Mono', monospace";
-        tCtx.fillText("Trip 82°C / 52°C", tx + tw + 28, ty + 35);
-      }
-
-      // Stage 6: ML + PID Controller Block + Dashed Control Signal to VFD Pump
-      if (stg >= 6) {
-        const cx = tx + tw + W * 0.21, cy = ty, cw = W * 0.22, ch = 46;
-        tCtx.fillStyle = "#19191b";
-        tCtx.strokeStyle = state.useMl ? "#3b82f6" : "rgba(237,237,237,0.22)";
-        tCtx.lineWidth = 1.4;
-        tCtx.beginPath();
-        tCtx.roundRect(cx, cy, cw, ch, 6);
-        tCtx.fill();
-        tCtx.stroke();
-        tCtx.fillStyle = "#ededed";
-        tCtx.font = "500 11.5px 'IBM Plex Sans', sans-serif";
-        tCtx.textAlign = "left";
-        tCtx.fillText(state.useMl ? "ML feedforward + PID" : "Classical PID only", cx + 10, cy + 19);
-        tCtx.fillStyle = "#85858b";
-        tCtx.font = "10.5px 'IBM Plex Mono', monospace";
-        tCtx.fillText(`SP ${state.sp.toFixed(1)}°C · Kp ${state.kp.toFixed(2)}`, cx + 10, cy + 35);
-
-        // Control command dashed line to pump
-        tCtx.save();
-        tCtx.setLineDash([4, 4]);
-        tCtx.strokeStyle = "rgba(59,130,246,0.7)";
-        tCtx.lineWidth = 1.5;
-        tCtx.beginPath();
-        tCtx.moveTo(cx + 12, cy + ch);
-        tCtx.lineTo(pumpX + 10, pumpY - 22);
-        tCtx.stroke();
-        tCtx.restore();
-      }
-
-      // Animate dielectric fluid convection particles (Stages 2–6)
-      if (stg >= 2) {
-        const vScale = (stg >= 4 ? (0.0025 + 0.004 * curFlow) : 0.0018);
-        tankParticles.forEach(p => {
-          if (state.playing) {
-            p.y -= vScale * p.speed;
-            if (p.y < 0.04) { p.y = 0.96; p.x = 0.04 + Math.random() * 0.88; }
-          }
-          const px = ix + 6 + p.x * (iw - 28);
-          const py = iy + 22 + p.y * (ih - 44);
-          const warm = 1 - p.y;
-          tCtx.fillStyle = lerpRgb(f.cold, f.hot, stg >= 3 ? warm : 0.1);
-          const r = (f.boil && stg >= 3 && warm > 0.55) ? 3.2 : 2.2;
-          tCtx.beginPath();
-          tCtx.arc(px, py, r, 0, Math.PI * 2);
-          tCtx.fill();
+        // Animate pipe flow beads
+        const totalSegs = pipePath.length - 1;
+        beadMeshes.forEach((bMesh, i) => {
+          beadT[i] = (beadT[i] + dtFrame * (0.14 + 0.14 * curFlow)) % 1.0;
+          const posF = beadT[i] * totalSegs;
+          const segI = Math.min(totalSegs - 1, Math.floor(posF));
+          const frac = posF - segI;
+          bMesh.position.lerpVectors(pipePath[segI], pipePath[segI + 1], frac);
+          bMesh.material.color.setHex(beadT[i] < 0.55 ? 0xf59e0b : 0x60a5fa);
         });
       }
 
-      // Loop particles around CDU pipe (Stages 4–6)
-      if (stg >= 4) {
-        const pathPts = [
-          [tx + tw, iy + 40], [pumpX, iy + 40], [pumpX, pumpY],
-          [hxX, pumpY], [hxX + hxW * 0.5, hxY + hxH],
-          [hxX + hxW * 0.5, ty + th - 12], [tx + tw, ty + th - 12]
-        ];
-        const segs = [];
-        let totL = 0;
-        for (let k = 0; k < pathPts.length - 1; k++) {
-          const dx = pathPts[k + 1][0] - pathPts[k][0], dy = pathPts[k + 1][1] - pathPts[k][1];
-          const l = Math.hypot(dx, dy);
-          segs.push(l); totL += l;
+      // Subtle fluid surface wave ripple
+      const mPos = meniscus.geometry.attributes.position;
+      for (let i = 0; i < mPos.count; i++) {
+        const vx = mPos.getX(i), vy = mPos.getY(i);
+        mPos.setZ(i, Math.sin(vx * 3.0 + tNow * 2.5) * 0.012 + Math.cos(vy * 3.5 + tNow * 2.0) * 0.010);
+      }
+      mPos.needsUpdate = true;
+
+      // Animate 360 3D convective fluid plume / boiling particles
+      plumePoints.visible = stg >= 2;
+      pMat.size = fObj.boil && stg >= 3 ? 0.072 : 0.052;
+      const posAttr = pGeo.attributes.position;
+      const colAttr = pGeo.attributes.color;
+      const riseRate = (stg >= 4 ? (0.35 + curFlow * 0.45) : 0.22) * (fObj.boil ? 1.55 : 1.0);
+
+      for (let i = 0; i < P_COUNT; i++) {
+        let py = posAttr.getY(i);
+        py += dtFrame * riseRate * pSpd[i];
+        if (py > 1.63) {
+          py = 0.36 + Math.random() * 0.12;
+          posAttr.setX(i, -0.7 + (Math.random() - 0.5) * 2.45);
+          posAttr.setZ(i, (Math.random() - 0.5) * 1.28);
         }
-        loopParticles.forEach((s, idxP) => {
-          if (state.playing) loopParticles[idxP] = (s + 0.0045 * (0.6 + 0.5 * curFlow)) % 1.0;
-          let d = loopParticles[idxP] * totL, k = 0;
-          while (k < segs.length - 1 && d > segs[k]) { d -= segs[k]; k++; }
-          const fr = d / (segs[k] || 1);
-          const lx = pathPts[k][0] + (pathPts[k + 1][0] - pathPts[k][0]) * fr;
-          const ly = pathPts[k][1] + (pathPts[k + 1][1] - pathPts[k][1]) * fr;
-          tCtx.fillStyle = loopParticles[idxP] < 0.45 ? "#e57341" : "#3b82f6";
-          tCtx.beginPath(); tCtx.arc(lx, ly, 3, 0, Math.PI * 2); tCtx.fill();
-        });
+        posAttr.setY(i, py);
+        const yNorm = (py - 0.36) / 1.27;
+        const [r, g, b] = thermalColorRGB(stg >= 3 ? yNorm : 0.08);
+        colAttr.setXYZ(i, r, g, b);
+      }
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+
+      // Smooth camera preset transition
+      if (camLerp) {
+        camera.position.lerp(camLerp.pos, Math.min(dtFrame * 5.5, 1));
+        controls.target.lerp(camLerp.target, Math.min(dtFrame * 5.5, 1));
+        if (camera.position.distanceTo(camLerp.pos) < 0.03) camLerp = null;
       }
 
-      // Tank caption
-      tCtx.fillStyle = "#85858b";
-      tCtx.font = "11px 'IBM Plex Mono', monospace";
-      tCtx.textAlign = "left";
-      tCtx.fillText(`${f.label} · 650 L · 1.40×0.70×0.85 m`, tx, ty + th + 34);
+      controls.update();
+      renderer.render(scene, camera);
 
-      if (state.playing) {
-        animTick++;
-        if (animTick % 2 === 0) state.clockIdx = (state.clockIdx + 8) % sim.tHr.length;
+      // Redraw playhead on the 24h hero & mirrored charts cleanly (throttled ~15fps while playing)
+      if (state.playing && Math.floor(tNow * 15) !== animate3D._lastChartTick) {
+        animate3D._lastChartTick = Math.floor(tNow * 15);
+        drawHeroChart();
+        drawMirrorChart();
       }
-      requestAnimationFrame(drawTankFrame);
     }
 
     // =========================================================================
-    // 4. Moment 2: Clean Hero Chart Canvas (Muted Grid, One Leading Accent)
+    // 4. HIGH-CRAFT INTERACTIVE CANVAS GRAPHS (Bezier Splines + Hover Crosshair)
     // =========================================================================
-    const chartCanvas = document.getElementById("chartCanvas");
-    const cCtx = chartCanvas.getContext("2d");
+    const hoverState = { hero: null, mirror: null, mlTrace: null, mlParity: null, mlHist: null, air: null };
 
-    function drawChart() {
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function prepCanvas(canvas) {
       const dpr = window.devicePixelRatio || 1;
-      const rect = chartCanvas.getBoundingClientRect();
-      chartCanvas.width = Math.round(rect.width * dpr);
-      chartCanvas.height = Math.round(rect.height * dpr);
-      cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(rect.width, 100), h = Math.max(rect.height, 100);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return { ctx, w, h };
+    }
 
-      const W = rect.width, H = rect.height;
-      const pad = { l: 52, r: 18, t: 16, b: 32 };
-      const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    function drawSmoothPath(ctx, pts) {
+      if (pts.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+        const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+        const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+        const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
+      }
+    }
 
-      cCtx.clearRect(0, 0, W, H);
-      const sim = state.simData;
+    // --- Chart 1: Wide Hero Thermal & Flow Spline Chart ---
+    function drawHeroChart() {
+      const canvas = document.getElementById("heroChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 50, r: 18, t: 16, b: 30 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const sim = state.sim;
       const tab = state.tab;
 
-      let series = [], xArr = sim.tHr, xMin = 0, xMax = 24, yMin = 30, yMax = 52;
-      let refLine = null, xUnit = "h", yUnit = "°C";
+      const cAccent = cssVar("--accent"), cMid = cssVar("--series-mid"), cBase = cssVar("--series-base");
+      const cPos = cssVar("--positive"), cNeg = cssVar("--negative"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+      const accentRgb = cssVar("--accent-rgb");
 
+      let yMin = 30, yMax = 53, ref = null, unit = "°C", series = [];
       if (tab === "tb") {
-        document.getElementById("chartTitle").textContent = "Dielectric bath temperature regulation (24 h)";
-        document.getElementById("chartCaption").textContent = "ML + PID tracks the bath setpoint with lower overshoot across AI bursts";
+        document.getElementById("heroChartTitle").textContent = "Dielectric bath temperature Tb (24 h)";
+        document.getElementById("heroChartSub").textContent = "ML + PID tracks the bath setpoint tightly across AI training bursts";
         series = [
-          { name: "Fixed flow", y: sim.fixed.Tb, col: "#5a606c", w: 1.5 },
-          { name: "Classical PID", y: sim.pid.Tb, col: "#9ca3af", w: 1.7 },
-          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tb, col: "#3b82f6", w: 2.4 }
+          { name: "Fixed flow", y: sim.fixed.Tb, col: cBase, w: 1.5 },
+          { name: "Classical PID", y: sim.pid.Tb, col: cMid, w: 1.8 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tb, col: cAccent, w: 2.6, fill: true }
         ];
-        refLine = { y: state.sp, label: `Setpoint ${state.sp.toFixed(1)} °C`, col: "#4cc38a" };
-        yMin = 30; yMax = 54;
+        ref = { y: state.sp, lbl: `Setpoint ${state.sp.toFixed(1)} °C`, col: cPos };
       } else if (tab === "tj") {
-        document.getElementById("chartTitle").textContent = "Server silicon junction temperature Tj (24 h)";
-        document.getElementById("chartCaption").textContent = "Keeps CPU/GPU dies well below the 75 °C warning limit and 82 °C trip";
-        series = [
-          { name: "Fixed flow", y: sim.fixed.Tj, col: "#5a606c", w: 1.5 },
-          { name: "Classical PID", y: sim.pid.Tj, col: "#9ca3af", w: 1.7 },
-          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tj, col: "#3b82f6", w: 2.4 }
-        ];
-        refLine = { y: 75, label: "Warning limit 75 °C", col: "#e5484d" };
+        document.getElementById("heroChartTitle").textContent = "CPU / GPU silicon junction temperature Tj (24 h)";
+        document.getElementById("heroChartSub").textContent = "Maintains strong thermal safety margin below the 75 °C warning limit";
         yMin = 42; yMax = 84;
+        series = [
+          { name: "Fixed flow", y: sim.fixed.Tj, col: cBase, w: 1.5 },
+          { name: "Classical PID", y: sim.pid.Tj, col: cMid, w: 1.8 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.Tj, col: cAccent, w: 2.6, fill: true }
+        ];
+        ref = { y: 75, lbl: "Warning limit 75 °C", col: cNeg };
       } else if (tab === "flow") {
-        document.getElementById("chartTitle").textContent = "CDU dielectric pump mass flow rate (24 h)";
-        document.getElementById("chartCaption").textContent = "ML feedforward anticipates bursts so pump flow ramps smoothly within [0.20, 2.50] kg/s";
+        document.getElementById("heroChartTitle").textContent = "CDU dielectric pump flow rate and ML feedforward (24 h)";
+        document.getElementById("heroChartSub").textContent = "Feedforward flow m_ff ramps proactively ahead of workload spikes";
+        yMin = 0.0; yMax = 2.65; unit = "kg/s";
         series = [
-          { name: "Fixed flow", y: sim.fixed.md, col: "#5a606c", w: 1.4 },
-          { name: "Classical PID", y: sim.pid.md, col: "#9ca3af", w: 1.7 },
-          { name: "ML feedforward", y: sim.ml.mff, col: "#4cc38a", w: 1.4, dash: [4, 4] },
-          { name: state.useMl ? "ML + PID total" : "PID total", y: sim.ml.md, col: "#3b82f6", w: 2.4 }
+          { name: "Fixed flow", y: sim.fixed.md, col: cBase, w: 1.4 },
+          { name: "Classical PID", y: sim.pid.md, col: cMid, w: 1.7 },
+          { name: "ML feedforward", y: sim.ml.mff, col: cPos, w: 1.5, dash: [4, 4] },
+          { name: state.useMl ? "ML + PID total" : "PID total", y: sim.ml.md, col: cAccent, w: 2.6, fill: true }
         ];
-        yMin = 0.0; yMax = 2.65; yUnit = "kg/s";
-      } else if (tab === "pue") {
-        document.getElementById("chartTitle").textContent = "Instantaneous facility PUE (24 h)";
-        document.getElementById("chartCaption").textContent = "Cubic pump affinity law cuts cooling overhead sharply during off-peak hours";
+      } else {
+        document.getElementById("heroChartTitle").textContent = "Instantaneous facility PUE (24 h)";
+        document.getElementById("heroChartSub").textContent = "Cubic pump affinity law lowers off-peak overhead sharply";
+        yMin = 1.02; yMax = 1.18; unit = "";
         series = [
-          { name: "Fixed flow", y: sim.fixed.pue, col: "#5a606c", w: 1.5 },
-          { name: "Classical PID", y: sim.pid.pue, col: "#9ca3af", w: 1.7 },
-          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.pue, col: "#3b82f6", w: 2.4 }
+          { name: "Fixed flow", y: sim.fixed.pue, col: cBase, w: 1.5 },
+          { name: "Classical PID", y: sim.pid.pue, col: cMid, w: 1.7 },
+          { name: state.useMl ? "ML + PID" : "PID (ML off)", y: sim.ml.pue, col: cAccent, w: 2.6, fill: true }
         ];
-        yMin = 1.02; yMax = 1.18; yUnit = "";
-      } else if (tab === "air") {
-        document.getElementById("chartTitle").textContent = "Spatial uniformity: Zenodo air-cooled vs immersion bath";
-        document.getElementById("chartCaption").textContent = "Measured 2 kW air exhaust (11.2 °C spread) vs modeled 40 kW immersion bath (1.8 °C spread)";
-        xArr = ZENODO_AIR.rackU; xMin = 20; xMax = 42; xUnit = "U";
-        series = [
-          { name: "Air previous (2 kW, measured)", y: ZENODO_AIR.prevC, col: "#5a606c", w: 1.6 },
-          { name: "Air retrofitted (2 kW, measured)", y: ZENODO_AIR.retroC, col: "#e5484d", w: 1.9 },
-          { name: "Immersion bath (40 kW, modeled)", y: ZENODO_AIR.imm40kW, col: "#3b82f6", w: 2.5 }
-        ];
-        yMin = 20; yMax = 44;
       }
 
-      const toX = v => pad.l + ((v - xMin) / (xMax - xMin)) * pw;
+      const toX = hr => pad.l + (hr / 24) * pw;
       const toY = v => pad.t + ph - ((v - yMin) / (yMax - yMin)) * ph;
 
-      // Muted horizontal grid + mono Y labels
-      cCtx.strokeStyle = "rgba(237,237,237,0.07)";
-      cCtx.fillStyle = "#85858b";
-      cCtx.font = "11px 'IBM Plex Mono', monospace";
-      cCtx.textAlign = "right";
-      cCtx.lineWidth = 1;
+      // Grid & Y labels
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted;
+      ctx.font = "11px 'IBM Plex Mono', monospace"; ctx.textAlign = "right"; ctx.lineWidth = 1;
       for (let k = 0; k <= 4; k++) {
         const yv = yMin + ((yMax - yMin) * k) / 4;
         const py = toY(yv);
-        cCtx.beginPath(); cCtx.moveTo(pad.l, py); cCtx.lineTo(W - pad.r, py); cCtx.stroke();
-        cCtx.fillText(tab === "pue" ? yv.toFixed(2) : yv.toFixed(1), pad.l - 8, py + 4);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+        ctx.fillText(tab === "pue" ? yv.toFixed(2) : yv.toFixed(1), pad.l - 8, py + 4);
       }
-
-      // X axis labels
-      cCtx.textAlign = "center";
-      const xTicks = tab === "air" ? [20, 24, 28, 32, 36, 40, 42] : [0, 4, 8, 12, 16, 20, 24];
-      xTicks.forEach(xv => {
-        const px = toX(xv);
-        cCtx.fillText(`${xv}${xUnit}`, px, H - 10);
-      });
+      ctx.textAlign = "center";
+      [0, 4, 8, 12, 16, 20, 24].forEach(hr => ctx.fillText(`${hr}h`, toX(hr), h - 8));
 
       // Reference line
-      if (refLine) {
-        const ry = toY(refLine.y);
-        cCtx.save();
-        cCtx.setLineDash([4, 4]);
-        cCtx.strokeStyle = refLine.col;
-        cCtx.lineWidth = 1.2;
-        cCtx.beginPath(); cCtx.moveTo(pad.l, ry); cCtx.lineTo(W - pad.r, ry); cCtx.stroke();
-        cCtx.restore();
-        cCtx.fillStyle = refLine.col;
-        cCtx.textAlign = "right";
-        cCtx.fillText(refLine.label, W - pad.r - 4, ry - 6);
+      if (ref) {
+        const ry = toY(ref.y);
+        ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = ref.col; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pad.l, ry); ctx.lineTo(w - pad.r, ry); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = ref.col; ctx.textAlign = "right";
+        ctx.fillText(ref.lbl, w - pad.r - 4, ry - 6);
       }
 
-      // Plot series
+      // Draw smooth series (subsampled every 15 min for silky Bezier curves)
+      const step = 15;
       series.forEach(s => {
-        cCtx.save();
-        cCtx.strokeStyle = s.col;
-        cCtx.lineWidth = s.w;
-        if (s.dash) cCtx.setLineDash(s.dash);
-        cCtx.beginPath();
-        const step = xArr.length > 400 ? 6 : 1;
-        for (let i = 0; i < xArr.length; i += step) {
-          const px = toX(xArr[i]), py = toY(s.y[i]);
-          if (i === 0) cCtx.moveTo(px, py); else cCtx.lineTo(px, py);
+        const pts = [];
+        for (let i = 0; i < sim.tHr.length; i += step) pts.push([toX(sim.tHr[i]), toY(s.y[i])]);
+        pts.push([toX(24), toY(s.y[sim.tHr.length - 1])]);
+
+        if (s.fill) {
+          drawSmoothPath(ctx, pts);
+          ctx.lineTo(w - pad.r, pad.t + ph);
+          ctx.lineTo(pad.l, pad.t + ph);
+          ctx.closePath();
+          const gr = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
+          gr.addColorStop(0, `rgba(${accentRgb}, 0.22)`);
+          gr.addColorStop(1, `rgba(${accentRgb}, 0.00)`);
+          ctx.fillStyle = gr;
+          ctx.fill();
         }
-        cCtx.stroke();
-        cCtx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = s.col; ctx.lineWidth = s.w;
+        if (s.dash) ctx.setLineDash(s.dash);
+        drawSmoothPath(ctx, pts);
+        ctx.stroke();
+        ctx.restore();
       });
 
-      // Legend
-      document.getElementById("chartLegend").innerHTML = series.map(s => `
-        <span class="leg-item">
-          <span class="leg-swatch" style="background:${s.col}"></span>
-          <span>${s.name}</span>
-        </span>
-      `).join("");
+      // Synchronized live 3D tank playhead
+      const playX = toX(state.curHour);
+      const pIdx = Math.min(sim.tHr.length - 1, Math.round(state.curHour * 60));
+      const leadY = toY(series[series.length - 1].y[pIdx]);
+      ctx.strokeStyle = `rgba(${accentRgb}, 0.35)`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(playX, pad.t); ctx.lineTo(playX, pad.t + ph); ctx.stroke();
+      ctx.fillStyle = cAccent;
+      ctx.beginPath(); ctx.arc(playX, leadY, 4.2, 0, Math.PI * 2); ctx.fill();
+
+      // Hover Crosshair + Floating Tooltip
+      const tip = document.getElementById("heroTip");
+      if (hoverState.hero !== null) {
+        const hr = Math.min(Math.max(((hoverState.hero.x - pad.l) / pw) * 24, 0), 24);
+        const hi = Math.min(sim.tHr.length - 1, Math.round(hr * 60));
+        const hx = toX(hr);
+        ctx.strokeStyle = cssVar("--hairline-strong"); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke();
+
+        series.forEach(s => {
+          ctx.fillStyle = s.col;
+          ctx.beginPath(); ctx.arc(hx, toY(s.y[hi]), 3.5, 0, Math.PI * 2); ctx.fill();
+        });
+
+        tip.innerHTML = `<div class="tip-head">Hour ${hr.toFixed(1)} h</div>` + series.map(s => {
+          const val = tab === "pue" ? s.y[hi].toFixed(3) : `${s.y[hi].toFixed(2)} ${unit}`;
+          return `<div class="tip-row"><span><i class="tip-dot" style="background:${s.col}"></i>${s.name}</span><strong>${val}</strong></div>`;
+        }).join("");
+        tip.style.left = `${Math.min(hx + 14, w - 185)}px`;
+        tip.style.top = `${Math.max(hoverState.hero.y - 40, 10)}px`;
+        tip.classList.add("show");
+      } else {
+        tip.classList.remove("show");
+      }
+
+      document.getElementById("heroLegend").innerHTML = series.map(s =>
+        `<span class="leg"><span class="swatch" style="background:${s.col}"></span>${s.name}</span>`
+      ).join("");
     }
 
+    // --- Chart 2: Mirrored Cooling Power Chart (unslop-dashboard signature!) ---
+    function drawMirrorChart() {
+      const canvas = document.getElementById("mirrorChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 42, r: 16, t: 18, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const midY = pad.t + ph * 0.5;
+      const sim = state.sim;
+      const maxKw = 8.5;
+
+      const cAccent = cssVar("--accent"), cMid = cssVar("--series-mid"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+      const accentRgb = cssVar("--accent-rgb");
+
+      const toX = hr => pad.l + (hr / 24) * pw;
+      const toTopY = kw => midY - (kw / maxKw) * (ph * 0.46);
+      const toBotY = kw => midY + (kw / maxKw) * (ph * 0.46);
+
+      // Symmetric grid
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted;
+      ctx.font = "11px 'IBM Plex Mono', monospace"; ctx.textAlign = "right";
+      [0, 4, 8].forEach(v => {
+        const yt = toTopY(v), yb = toBotY(v);
+        ctx.beginPath(); ctx.moveTo(pad.l, yt); ctx.lineTo(w - pad.r, yt); ctx.stroke();
+        ctx.fillText(`${v}`, pad.l - 7, yt + 4);
+        if (v > 0) {
+          ctx.beginPath(); ctx.moveTo(pad.l, yb); ctx.lineTo(w - pad.r, yb); ctx.stroke();
+          ctx.fillText(`${v}`, pad.l - 7, yb + 4);
+        }
+      });
+
+      // Zero centerline
+      ctx.strokeStyle = cssVar("--hairline-strong"); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(pad.l, midY); ctx.lineTo(w - pad.r, midY); ctx.stroke();
+
+      ctx.textAlign = "center";
+      [0, 6, 12, 18, 24].forEach(hr => ctx.fillText(`${hr}h`, toX(hr), h - 8));
+
+      // Top curve: ML + PID cooling power
+      const ptsTop = [], ptsBot = [];
+      for (let i = 0; i < sim.tHr.length; i += 18) {
+        ptsTop.push([toX(sim.tHr[i]), toTopY(sim.ml.Pc[i])]);
+        ptsBot.push([toX(sim.tHr[i]), toBotY(sim.fixed.Pc[i])]);
+      }
+
+      // Shaded fills
+      drawSmoothPath(ctx, ptsTop);
+      ctx.lineTo(w - pad.r, midY); ctx.lineTo(pad.l, midY); ctx.closePath();
+      const gTop = ctx.createLinearGradient(0, pad.t, 0, midY);
+      gTop.addColorStop(0, `rgba(${accentRgb}, 0.28)`);
+      gTop.addColorStop(1, `rgba(${accentRgb}, 0.02)`);
+      ctx.fillStyle = gTop; ctx.fill();
+
+      ctx.strokeStyle = cAccent; ctx.lineWidth = 2.4;
+      drawSmoothPath(ctx, ptsTop); ctx.stroke();
+
+      // Bottom mirrored curve: Fixed flow baseline
+      drawSmoothPath(ctx, ptsBot);
+      ctx.lineTo(w - pad.r, midY); ctx.lineTo(pad.l, midY); ctx.closePath();
+      ctx.fillStyle = "rgba(130,130,140,0.12)"; ctx.fill();
+
+      ctx.strokeStyle = cMid; ctx.lineWidth = 1.8;
+      drawSmoothPath(ctx, ptsBot); ctx.stroke();
+
+      // Sync playhead
+      const px = toX(state.curHour);
+      ctx.strokeStyle = `rgba(${accentRgb}, 0.35)`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, pad.t + ph); ctx.stroke();
+
+      const tip = document.getElementById("mirrorTip");
+      if (hoverState.mirror !== null) {
+        const hr = Math.min(Math.max(((hoverState.mirror.x - pad.l) / pw) * 24, 0), 24);
+        const hi = Math.min(sim.tHr.length - 1, Math.round(hr * 60));
+        const hx = toX(hr);
+        ctx.strokeStyle = cssVar("--hairline-strong");
+        ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke();
+        const save = sim.fixed.Pc[hi] - sim.ml.Pc[hi];
+        tip.innerHTML = `<div class="tip-head">Hour ${hr.toFixed(1)} h</div>
+          <div class="tip-row"><span><i class="tip-dot" style="background:${cAccent}"></i>ML + PID</span><strong>${sim.ml.Pc[hi].toFixed(2)} kW</strong></div>
+          <div class="tip-row"><span><i class="tip-dot" style="background:${cMid}"></i>Fixed flow</span><strong>${sim.fixed.Pc[hi].toFixed(2)} kW</strong></div>
+          <div class="tip-row"><span>Savings</span><strong>${save >= 0 ? "-" : "+"}${Math.abs(save).toFixed(2)} kW</strong></div>`;
+        tip.style.left = `${Math.min(hx + 12, w - 170)}px`;
+        tip.style.top = `${Math.max(hoverState.mirror.y - 36, 10)}px`;
+        tip.classList.add("show");
+      } else {
+        tip.classList.remove("show");
+      }
+    }
+
+    // --- Chart 3: ML Forecast vs Actual Trace ---
+    function drawMlTraceChart() {
+      const canvas = document.getElementById("mlTraceChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 44, r: 14, t: 14, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const sim = state.sim;
+      const cAccent = cssVar("--accent"), cPri = cssVar("--text-primary"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+      const accentRgb = cssVar("--accent-rgb");
+
+      const yMin = 10, yMax = 70;
+      const toX = hr => pad.l + (hr / 24) * pw;
+      const toY = kw => pad.t + ph - ((kw - yMin) / (yMax - yMin)) * ph;
+
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted; ctx.font = "11px 'IBM Plex Mono', monospace"; ctx.textAlign = "right";
+      [15, 30, 45, 60].forEach(v => {
+        const py = toY(v);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+        ctx.fillText(`${v}`, pad.l - 7, py + 4);
+      });
+      ctx.textAlign = "center";
+      [0, 6, 12, 18, 24].forEach(hr => ctx.fillText(`${hr}h`, toX(hr), h - 8));
+
+      const ptsAct = [], ptsPrd = [];
+      for (let i = 0; i < sim.tHr.length; i += 18) {
+        ptsAct.push([toX(sim.tHr[i]), toY(sim.Qit[i] / 1000)]);
+        ptsPrd.push([toX(sim.tHr[i]), toY(sim.Qpred[i] / 1000)]);
+      }
+
+      // Shaded forecast uncertainty corridor (±2.2 kW)
+      ctx.beginPath();
+      ptsPrd.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y - 9) : ctx.lineTo(x, y - 9));
+      for (let i = ptsPrd.length - 1; i >= 0; i--) ctx.lineTo(ptsPrd[i][0], ptsPrd[i][1] + 9);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${accentRgb}, 0.12)`;
+      ctx.fill();
+
+      ctx.strokeStyle = cPri; ctx.lineWidth = 1.8;
+      drawSmoothPath(ctx, ptsAct); ctx.stroke();
+
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = cAccent; ctx.lineWidth = 2.0;
+      drawSmoothPath(ctx, ptsPrd); ctx.stroke(); ctx.restore();
+
+      const tip = document.getElementById("mlTraceTip");
+      if (hoverState.mlTrace !== null) {
+        const hr = Math.min(Math.max(((hoverState.mlTrace.x - pad.l) / pw) * 24, 0), 24);
+        const hi = Math.min(sim.tHr.length - 1, Math.round(hr * 60));
+        const hx = toX(hr);
+        ctx.strokeStyle = cssVar("--hairline-strong");
+        ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke();
+        const a = sim.Qit[hi] / 1000, p = sim.Qpred[hi] / 1000;
+        tip.innerHTML = `<div class="tip-head">Hour ${hr.toFixed(1)} h</div>
+          <div class="tip-row"><span>Actual</span><strong>${a.toFixed(1)} kW</strong></div>
+          <div class="tip-row"><span>ML 10-min</span><strong>${p.toFixed(1)} kW</strong></div>
+          <div class="tip-row"><span>Error</span><strong>${(p - a >= 0 ? "+" : "")}${(p - a).toFixed(2)} kW</strong></div>`;
+        tip.style.left = `${Math.min(hx + 12, w - 165)}px`;
+        tip.style.top = `${Math.max(hoverState.mlTrace.y - 36, 10)}px`;
+        tip.classList.add("show");
+      } else tip.classList.remove("show");
+    }
+
+    // --- Chart 4: Chronological Test Parity Scatter ---
+    function drawMlParityChart() {
+      const canvas = document.getElementById("mlParityChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 42, r: 16, t: 14, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const cAccent = cssVar("--accent"), cCopper = cssVar("--copper"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+
+      const lo = 12, hi = 68;
+      const toX = v => pad.l + ((v - lo) / (hi - lo)) * pw;
+      const toY = v => pad.t + ph - ((v - lo) / (hi - lo)) * ph;
+
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted; ctx.font = "11px 'IBM Plex Mono', monospace";
+      [20, 35, 50, 65].forEach(v => {
+        ctx.textAlign = "right";
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(v)); ctx.lineTo(w - pad.r, toY(v)); ctx.stroke();
+        ctx.fillText(`${v}`, pad.l - 7, toY(v) + 4);
+        ctx.textAlign = "center";
+        ctx.fillText(`${v}`, toX(v), h - 8);
+      });
+
+      // 1:1 Identity line
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = cssVar("--hairline-strong"); ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(toX(lo), toY(lo)); ctx.lineTo(toX(hi), toY(hi)); ctx.stroke(); ctx.restore();
+
+      let nearest = null, bestD = 18;
+      state.mlDiag.scatter.forEach(pt => {
+        const px = toX(pt.act), py = toY(pt.prd);
+        ctx.fillStyle = pt.tail ? cCopper : cAccent;
+        ctx.globalAlpha = pt.tail ? 0.85 : 0.45;
+        ctx.beginPath(); ctx.arc(px, py, pt.tail ? 3.2 : 2.5, 0, Math.PI * 2); ctx.fill();
+        if (hoverState.mlParity) {
+          const d = Math.hypot(px - hoverState.mlParity.x, py - hoverState.mlParity.y);
+          if (d < bestD) { bestD = d; nearest = { px, py, pt }; }
+        }
+      });
+      ctx.globalAlpha = 1;
+
+      const tip = document.getElementById("mlParityTip");
+      if (nearest) {
+        ctx.strokeStyle = cssVar("--text-primary"); ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(nearest.px, nearest.py, 5.5, 0, Math.PI * 2); ctx.stroke();
+        tip.innerHTML = `<div class="tip-head">${nearest.pt.tail ? "Top-10% safety tail" : "Normal regime"}</div>
+          <div class="tip-row"><span>Actual</span><strong>${nearest.pt.act.toFixed(1)} kW</strong></div>
+          <div class="tip-row"><span>Forecast</span><strong>${nearest.pt.prd.toFixed(1)} kW</strong></div>`;
+        tip.style.left = `${Math.min(nearest.px + 10, w - 150)}px`;
+        tip.style.top = `${Math.max(nearest.py - 34, 8)}px`;
+        tip.classList.add("show");
+      } else tip.classList.remove("show");
+    }
+
+    // --- Chart 5: Residual Distribution Histogram ---
+    function drawMlHistChart() {
+      const canvas = document.getElementById("mlHistChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 34, r: 12, t: 14, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const hist = state.mlDiag.hist;
+      const maxC = Math.max(...hist.map(b => b.count), 10);
+      const cAccent = cssVar("--accent"), cCopper = cssVar("--copper"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted; ctx.font = "11px 'IBM Plex Mono', monospace";
+      ctx.textAlign = "center";
+      [-4, -2, 0, 2, 4].forEach(v => {
+        const px = pad.l + ((v + 4.25) / 8.5) * pw;
+        ctx.fillText(`${v}`, px, h - 8);
+      });
+
+      const zeroX = pad.l + (4.25 / 8.5) * pw;
+      ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = cssVar("--hairline-strong");
+      ctx.beginPath(); ctx.moveTo(zeroX, pad.t); ctx.lineTo(zeroX, pad.t + ph); ctx.stroke(); ctx.restore();
+
+      const barW = pw / hist.length;
+      let hitBin = null;
+      hist.forEach((b, i) => {
+        const bx = pad.l + i * barW + 2;
+        const bh = (b.count / maxC) * ph;
+        const by = pad.t + ph - bh;
+        const isHov = hoverState.mlHist && hoverState.mlHist.x >= bx && hoverState.mlHist.x <= bx + barW;
+        if (isHov) hitBin = { b, bx, by };
+        ctx.fillStyle = Math.abs(b.mid) > 2.2 ? cCopper : cAccent;
+        ctx.globalAlpha = isHov ? 0.95 : 0.65;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, Math.max(barW - 4, 3), bh, [3, 3, 0, 0]);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      const tip = document.getElementById("mlHistTip");
+      if (hitBin) {
+        tip.innerHTML = `<div class="tip-head">${hitBin.b.x0.toFixed(1)} to ${hitBin.b.x1.toFixed(1)} kW</div>
+          <div class="tip-row"><span>Samples</span><strong>${hitBin.b.count}</strong></div>`;
+        tip.style.left = `${Math.min(hitBin.bx, w - 135)}px`;
+        tip.style.top = `${Math.max(hitBin.by - 40, 8)}px`;
+        tip.classList.add("show");
+      } else tip.classList.remove("show");
+    }
+
+    // --- Chart 6: Zenodo Air-Cooled vs Immersion Spatial Profile ---
+    function drawAirChart() {
+      const canvas = document.getElementById("airChart");
+      const { ctx, w, h } = prepCanvas(canvas);
+      const pad = { l: 44, r: 16, t: 14, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const cAccent = cssVar("--accent"), cCopper = cssVar("--copper"), cMid = cssVar("--series-mid"), cMuted = cssVar("--text-muted"), cGrid = cssVar("--grid-line");
+
+      const toX = u => pad.l + ((u - 20) / 22) * pw;
+      const toY = t => pad.t + ph - ((t - 20) / 24) * ph;
+
+      ctx.strokeStyle = cGrid; ctx.fillStyle = cMuted; ctx.font = "11px 'IBM Plex Mono', monospace";
+      [20, 26, 32, 38, 44].forEach(v => {
+        ctx.textAlign = "right";
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(v)); ctx.lineTo(w - pad.r, toY(v)); ctx.stroke();
+        ctx.fillText(`${v}°`, pad.l - 7, toY(v) + 4);
+      });
+      ctx.textAlign = "center";
+      [20, 24, 28, 32, 36, 40, 42].forEach(u => ctx.fillText(`${u}U`, toX(u), h - 8));
+
+      const sets = [
+        { name: "Air previous (2 kW)", y: ZENODO_AIR.prev, col: cMid, w: 1.7 },
+        { name: "Air retrofitted (2 kW)", y: ZENODO_AIR.retro, col: cCopper, w: 2.0 },
+        { name: "Immersion bath (40 kW)", y: ZENODO_AIR.imm, col: cAccent, w: 2.5 }
+      ];
+
+      sets.forEach(s => {
+        const pts = ZENODO_AIR.u.map((u, i) => [toX(u), toY(s.y[i])]);
+        ctx.strokeStyle = s.col; ctx.lineWidth = s.w;
+        drawSmoothPath(ctx, pts); ctx.stroke();
+        pts.forEach(([px, py]) => {
+          ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+        });
+      });
+
+      const tip = document.getElementById("airTip");
+      if (hoverState.air !== null) {
+        const uEst = 20 + ((hoverState.air.x - pad.l) / pw) * 22;
+        let idx = 0, best = 99;
+        ZENODO_AIR.u.forEach((u, i) => { if (Math.abs(u - uEst) < best) { best = Math.abs(u - uEst); idx = i; } });
+        const hx = toX(ZENODO_AIR.u[idx]);
+        ctx.strokeStyle = cssVar("--hairline-strong");
+        ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke();
+        tip.innerHTML = `<div class="tip-head">Rack height ${ZENODO_AIR.u[idx]}U</div>` + sets.map(s =>
+          `<div class="tip-row"><span><i class="tip-dot" style="background:${s.col}"></i>${s.name}</span><strong>${s.y[idx].toFixed(1)} °C</strong></div>`
+        ).join("");
+        tip.style.left = `${Math.min(hx + 12, w - 210)}px`;
+        tip.style.top = `${Math.max(hoverState.air.y - 40, 8)}px`;
+        tip.classList.add("show");
+      } else tip.classList.remove("show");
+    }
+
+    function drawAllCharts() {
+      drawHeroChart();
+      drawMirrorChart();
+      drawMlTraceChart();
+      drawMlParityChart();
+      drawMlHistChart();
+      drawAirChart();
+    }
+
+    // Bind mouse hover listeners for every chart
+    function bindHover(canvasId, key, drawFn) {
+      const c = document.getElementById(canvasId);
+      c.addEventListener("mousemove", e => {
+        const r = c.getBoundingClientRect();
+        hoverState[key] = { x: e.clientX - r.left, y: e.clientY - r.top };
+        drawFn();
+      });
+      c.addEventListener("mouseleave", () => {
+        hoverState[key] = null;
+        drawFn();
+      });
+    }
+    bindHover("heroChart", "hero", drawHeroChart);
+    bindHover("mirrorChart", "mirror", drawMirrorChart);
+    bindHover("mlTraceChart", "mlTrace", drawMlTraceChart);
+    bindHover("mlParityChart", "mlParity", drawMlParityChart);
+    bindHover("mlHistChart", "mlHist", drawMlHistChart);
+    bindHover("airChart", "air", drawAirChart);
+
     // =========================================================================
-    // 5. Wire Controls & Keyboard Shortcuts
+    // 5. CONTROLS, THEME TOGGLE & KEYBOARD SHORTCUTS
     // =========================================================================
+    function setTheme(t) {
+      state.theme = t;
+      document.documentElement.setAttribute("data-theme", t);
+      document.getElementById("themeLabel").textContent = t === "dark" ? "Light" : "Dark";
+      document.getElementById("themeIcon").innerHTML = t === "dark"
+        ? '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>'
+        : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+      applyThemeTo3D();
+      drawAllCharts();
+    }
+    document.getElementById("themeToggle").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
+
     function setStage(n) {
       state.stage = n;
-      document.querySelectorAll("#stepper .step-btn").forEach(b => {
-        b.classList.toggle("active", Number(b.dataset.stage) === n);
-      });
-      const info = STAGES[n - 1];
-      document.getElementById("stageEyebrow").textContent = `Stage ${info.n} of 6`;
-      document.getElementById("stageHeading").textContent = info.title;
-      document.getElementById("stageBody").textContent = info.body;
+      document.querySelectorAll("#stageGroup .hud-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.stage) === n));
+      const s = STAGES[n - 1];
+      document.getElementById("stageStep").textContent = `Stage ${s.n} of 6`;
+      document.getElementById("stageTitle").textContent = s.title;
+      document.getElementById("stageDesc").textContent = s.desc;
     }
+    document.querySelectorAll("#stageGroup .hud-btn").forEach(b => b.addEventListener("click", () => setStage(Number(b.dataset.stage))));
 
-    document.querySelectorAll("#stepper .step-btn").forEach(b => {
-      b.addEventListener("click", () => setStage(Number(b.dataset.stage)));
+    document.querySelectorAll("#camGroup .hud-btn").forEach(b => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#camGroup .hud-btn").forEach(x => x.classList.toggle("active", x === b));
+        const p = CAM_PRESETS[b.dataset.cam];
+        camLerp = { pos: p.pos.clone(), target: p.target.clone() };
+      });
     });
 
-    document.querySelectorAll("#fluidSeg .seg-btn").forEach(b => {
+    const irBtn = document.getElementById("irToggle");
+    function toggleIr() {
+      state.irMode = !state.irMode;
+      irBtn.classList.toggle("ir-active", state.irMode);
+    }
+    irBtn.addEventListener("click", toggleIr);
+
+    document.querySelectorAll("#fluidSeg button").forEach(b => {
       b.addEventListener("click", () => {
         state.fluid = b.dataset.fluid;
-        document.querySelectorAll("#fluidSeg .seg-btn").forEach(x => x.classList.toggle("active", x === b));
-        runSimulation();
+        document.querySelectorAll("#fluidSeg button").forEach(x => x.classList.toggle("active", x === b));
+        document.getElementById("stageFluidTag").textContent = FLUIDS[state.fluid].tag;
+        solveSystem();
       });
     });
 
-    document.querySelectorAll("#chartTabs .tab-btn").forEach(b => {
+    document.querySelectorAll("#chartSeg button").forEach(b => {
       b.addEventListener("click", () => {
         state.tab = b.dataset.tab;
-        document.querySelectorAll("#chartTabs .tab-btn").forEach(x => x.classList.toggle("active", x === b));
-        drawChart();
+        document.querySelectorAll("#chartSeg button").forEach(x => x.classList.toggle("active", x === b));
+        drawHeroChart();
       });
     });
 
-    const mlToggle = document.getElementById("mlToggle");
+    const mlSw = document.getElementById("mlSwitch");
     function toggleMl() {
       state.useMl = !state.useMl;
-      mlToggle.setAttribute("aria-checked", String(state.useMl));
-      runSimulation();
+      mlSw.setAttribute("aria-checked", String(state.useMl));
+      solveSystem();
     }
-    mlToggle.addEventListener("click", toggleMl);
-    mlToggle.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMl(); } });
+    mlSw.addEventListener("click", toggleMl);
+    mlSw.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMl(); } });
 
-    function bindSlider(id, valId, prop, fmt) {
+    function bindDial(id, valId, prop, fmt) {
       const el = document.getElementById(id);
       el.addEventListener("input", () => {
         state[prop] = Number(el.value);
         document.getElementById(valId).textContent = fmt(state[prop]);
-        runSimulation();
+        solveSystem();
       });
     }
-    bindSlider("slLoad", "valLoad", "loadKw", v => `${v} kW`);
-    bindSlider("slSp", "valSp", "sp", v => `${v.toFixed(1)} °C`);
-    bindSlider("slKp", "valKp", "kp", v => v.toFixed(2));
-    bindSlider("slKi", "valKi", "ki", v => v.toFixed(4));
-    bindSlider("slKd", "valKd", "kd", v => v.toFixed(1));
+    bindDial("sLoad", "vLoad", "loadKw", v => `${v} kW`);
+    bindDial("sSp", "vSp", "sp", v => `${v.toFixed(1)} °C`);
+    bindDial("sKp", "vKp", "kp", v => v.toFixed(2));
+    bindDial("sKi", "vKi", "ki", v => v.toFixed(4));
+    bindDial("sKd", "vKd", "kd", v => v.toFixed(1));
 
-    const btnPlay = document.getElementById("btnPlay");
+    const slTime = document.getElementById("slTime");
+    slTime.addEventListener("input", () => {
+      state.curHour = Number(slTime.value);
+      document.getElementById("scrubTime").textContent = `${state.curHour.toFixed(1)} h`;
+      drawHeroChart();
+      drawMirrorChart();
+    });
+
     function togglePlay() {
       state.playing = !state.playing;
-      btnPlay.textContent = state.playing ? "Pause" : "Play";
+      document.getElementById("playIcon").innerHTML = state.playing
+        ? '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>'
+        : '<polygon points="6,4 20,12 6,20"></polygon>';
     }
-    btnPlay.addEventListener("click", togglePlay);
+    document.getElementById("btnPlay").addEventListener("click", togglePlay);
 
     document.getElementById("btnReset").addEventListener("click", () => {
-      state.fluid = "EC100"; state.loadKw = 45; state.sp = 40.0;
-      state.kp = 0.28; state.ki = 0.0018; state.kd = 8.5; state.useMl = true;
-      document.getElementById("slLoad").value = 45; document.getElementById("valLoad").textContent = "45 kW";
-      document.getElementById("slSp").value = 40; document.getElementById("valSp").textContent = "40.0 °C";
-      document.getElementById("slKp").value = 0.28; document.getElementById("valKp").textContent = "0.28";
-      document.getElementById("slKi").value = 0.0018; document.getElementById("valKi").textContent = "0.0018";
-      document.getElementById("slKd").value = 8.5; document.getElementById("valKd").textContent = "8.5";
-      mlToggle.setAttribute("aria-checked", "true");
-      document.querySelectorAll("#fluidSeg .seg-btn").forEach(x => x.classList.toggle("active", x.dataset.fluid === "EC100"));
+      state.fluid = "EC100"; state.loadKw = 45; state.sp = 40.0; state.kp = 0.28; state.ki = 0.0018; state.kd = 8.5; state.useMl = true;
+      document.getElementById("sLoad").value = 45; document.getElementById("vLoad").textContent = "45 kW";
+      document.getElementById("sSp").value = 40; document.getElementById("vSp").textContent = "40.0 °C";
+      document.getElementById("sKp").value = 0.28; document.getElementById("vKp").textContent = "0.28";
+      document.getElementById("sKi").value = 0.0018; document.getElementById("vKi").textContent = "0.0018";
+      document.getElementById("sKd").value = 8.5; document.getElementById("vKd").textContent = "8.5";
+      mlSw.setAttribute("aria-checked", "true");
+      document.querySelectorAll("#fluidSeg button").forEach(x => x.classList.toggle("active", x.dataset.fluid === "EC100"));
+      document.getElementById("stageFluidTag").textContent = FLUIDS.EC100.tag;
       setStage(6);
-      runSimulation();
+      solveSystem();
     });
 
     window.addEventListener("keydown", e => {
       if (e.target.tagName === "INPUT") return;
       if (e.key >= "1" && e.key <= "6") setStage(Number(e.key));
+      else if (e.key.toLowerCase() === "t") setTheme(state.theme === "dark" ? "light" : "dark");
       else if (e.key.toLowerCase() === "m") toggleMl();
+      else if (e.key.toLowerCase() === "i") toggleIr();
       else if (e.key === " ") { e.preventDefault(); togglePlay(); }
     });
-    window.addEventListener("resize", drawChart);
+
+    window.addEventListener("resize", () => {
+      camera.aspect = mount.clientWidth / mount.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(mount.clientWidth, mount.clientHeight);
+      drawAllCharts();
+    });
 
     // Boot
-    runSimulation();
-    requestAnimationFrame(drawTankFrame);
+    applyThemeTo3D();
+    solveSystem();
+    animate3D();
   </script>
 </body>
 </html>
