@@ -73,4 +73,3 @@ if __name__=='__main__':
   w=csv.writer(f)
   w.writerow('fluid,flux_W_m2,n,time_s,mean_void,max_void,liquid_max_C,gas_max_C,min_Pa,max_Pa,closure'.split(','))
   for rows in results:w.writerows(rows)
-

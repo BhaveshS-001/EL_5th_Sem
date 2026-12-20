@@ -1,5 +1,7 @@
 # ThermoTwin design workbench
 
+[Thermal studies](STUDIES.md) · [CHT, boiling and package cycling report](out/thermal_studies.pdf)
+
 Open **studio.html** in a WebGL-capable browser for the six-tank facility.
 Select pump loss, press Fault −5 s, then Play. Repeat with Standby after 1 s.
 The plan, tank and overview cameras share the CAD dimensions. Drag to orbit.
@@ -8,7 +10,7 @@ envelopes and indicates service space, without representing a hydraulic network.
 
 Read out/engineering.pdf for the floorplan, carrier drawing and signal checks.
 Read out/ThermoTwin.pdf for the stress cases, model limitations and CFD.
-On a fresh checkout from this directory use the following commands to copy
+The outputs are tracked here. To refresh them from the independent results branch, copy
 the results without switching the source branch.
 
 ```sh
