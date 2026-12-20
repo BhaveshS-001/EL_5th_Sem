@@ -1,0 +1,61 @@
+﻿<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThermoTwin | Rack lab</title>
+<style>
+body{margin:5% auto;padding:0 4%;max-width:1100px;background:#091723;color:#e5f3ff;font:16px system-ui}
+small,label{color:#95b7cc}main,header,nav{display:flex;gap:20px;flex-wrap:wrap}
+section,header{background:#112638;border:1px solid #254052;padding:20px;border-radius:16px;margin:15px 0}
+section{flex:1;min-width:260px}select,button{display:block;padding:10px;background:#193c51;color:white;border:0;border-radius:6px;font:inherit}
+button{background:#70e5c0;color:#092831;cursor:pointer;align-self:end}
+b{font-size:24px;display:block}#map{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#map span{padding:15% 0;text-align:center;border-radius:6px;font-weight:bold}
+svg,input{width:100%}strong{color:#70e5c0}
+</style>
+<small>THERMOTWIN &nbsp; / &nbsp; IMMERSION LAB &nbsp; / &nbsp; REDUCED MODEL</small>
+<h1>Rack stress test</h1>
+<nav><label>Fault<select id="fault"></select></label><label>Control<select id="control"></select></label>
+<label>Coolant<select id="fluid"></select></label><label>Burst (kW)<select id="peak"></select></label>
+<button id="save">Export trace ↓</button></nav>
+<header id="stats"></header>
+<main><section style="flex:2"><strong>Junction</strong> &nbsp; <span style="color:#89baff">Bath</span> &nbsp; / &nbsp; °C
+<svg viewBox="0 0 610 260" id="plot"></svg>
+<input type="range" min="0" max="1799" value="602" id="time">
+<small>Drag to inspect · Burst 5–25 min · Fault 10–20 min</small></section>
+<section><p id="stamp"></p><div id="map"></div><p id="detail"></p></section></main>
+<small>16 equivalent rack zones · Synthetic power profile · Stress assumes fully restrained silicon · Preview uses known future demand</small>
+<script src="model.js"></script>
+<script>
+const el=id=>document.getElementById(id)
+let rows
+function inspect(){
+ const r=rows[+el('time').value]
+ el('stamp').textContent='Zone temperatures at '+r.t+' s'
+ el('map').innerHTML=Array.from({length:16},(_,i)=>{
+ const v=r['T'+i]
+ return '<span style="background:hsl('+Math.max(0,210-4*(v-30))+' 60% 35%)">'+v.toFixed(1)+'°</span>'
+ }).join('')
+ el('detail').textContent=(r.power/1000).toFixed(1)+' kW · '+r.flow.toFixed(2)+' kg/s · '+r.mpa.toFixed(1)+' MPa'
+ el('cursor').setAttribute('x',40+r.t*.31)
+}
+function redraw(){
+ const opts=Object.fromEntries(['fault','control','fluid','peak'].map(k=>[k,el(k).value]))
+ opts.peak*=1000
+ const result=simulate(opts),s=result.summary
+ rows=result.rows
+ el('stats').innerHTML=[['Peak junction',s.maxJ.toFixed(2)+' °C'],['Peak bath',s.maxB.toFixed(2)+' °C'],['Trip',s.trip<0?'None':s.trip+' s'],['IT energy',s.it.toFixed(2)+' kWh'],['Cooling',s.cooling.toFixed(2)+' kWh']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
+ el('plot').innerHTML='<rect x="226" width="186" height="230" fill="#ffffff08"/>'+[30,50,75,82].map(v=>'<text x="5" y="'+(304-v*3)+'" fill="#aac">'+v+'</text><path stroke="#395065" d="M40 '+(300-v*3)+'h560"/>').join('')+
+ ['hot','b'].map((k,i)=>'<polyline fill="none" stroke="'+(i?'#89baff':'#70e5c0')+'" stroke-width="2" points="'+rows.map(r=>[40+r.t*.31,300-r[k]*3].join(',')).join(' ')+'"/>').join('')+'<rect id="cursor" width="1" height="234" fill="white"/>'
+ inspect()
+}
+for(const [id,list] of Object.entries({fault:faults,control:['PID','fixed','preview'],fluid:Object.keys(fluids),peak:[65,40,50,60,70,80]})){
+ for(const v of list)el(id).add(new Option(v,v))
+ el(id).onchange=redraw
+}
+el('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([[Object.keys(rows[0]),...rows.map(Object.values)].join('\n')]))
+ a.download='trace.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+el('time').oninput=inspect
+redraw()
+</script>

@@ -1,0 +1,14 @@
+* Illustrative 1 V rail, transient 2 to 8 A load, independent of rack model
+Vrail rail 0 1
+Rpath rail n 0.005
+Lpath n die 2n
+Cdie die 0 100u
+Iload die 0 PULSE(2 8 10u 1u 1u 50u 100u)
+.control
+tran 20n 200u
+set wr_singlescale
+set wr_vecnames
+wrdata rail.dat v(die) i(Vrail)
+quit
+.endc
+.end
