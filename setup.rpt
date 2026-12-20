@@ -1,0 +1,49 @@
+Startpoint: a[6] (input port clocked by clk)
+Endpoint: _1003_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+     Delay       Time   Description
+---------------------------------------------------------------
+   0.00000    0.00000   clock clk (rise edge)
+   0.00000    0.00000   clock network delay (ideal)
+   1.00000    1.00000 v input external delay
+   0.00000    1.00000 v a[6] (in)
+   0.03231    1.03231 v _0632_/ZN (AND3_X1)
+   0.08703    1.11934 v _0635_/ZN (OR3_X1)
+   0.04308    1.16242 v _0637_/ZN (AND3_X1)
+   0.07557    1.23799 v _0646_/ZN (OR3_X1)
+   0.03976    1.27775 v _0675_/ZN (AND2_X1)
+   0.05377    1.33152 v _0694_/Z (XOR2_X1)
+   0.05550    1.38702 v _0707_/Z (XOR2_X1)
+   0.04740    1.43441 ^ _0709_/ZN (XNOR2_X1)
+   0.06333    1.49774 ^ _0711_/Z (XOR2_X1)
+   0.06940    1.56714 ^ _0713_/Z (XOR2_X1)
+   0.02900    1.59614 v _0716_/ZN (AOI21_X1)
+   0.03736    1.63350 ^ _0762_/ZN (OAI21_X1)
+   0.02412    1.65762 v _0802_/ZN (AOI21_X1)
+   0.03547    1.69309 ^ _0841_/ZN (OAI21_X1)
+   0.02266    1.71574 v _0875_/ZN (AOI21_X1)
+   0.07452    1.79027 v _0923_/ZN (OR3_X1)
+   0.07359    1.86386 ^ _0946_/ZN (AOI211_X1)
+   0.02747    1.89133 v _0957_/ZN (OAI21_X1)
+   0.08557    1.97690 ^ _0964_/ZN (AOI211_X1)
+   0.08670    2.06360 ^ _0972_/ZN (AND4_X1)
+   0.01862    2.08222 v _0978_/ZN (AOI21_X1)
+   0.04788    2.13010 ^ _0979_/ZN (NOR3_X1)
+   0.00005    2.13015 ^ _1003_/D (DFF_X1)
+              2.13015   data arrival time
+
+  10.00000   10.00000   clock clk (rise edge)
+   0.00000   10.00000   clock network delay (ideal)
+   0.00000   10.00000   clock reconvergence pessimism
+             10.00000 ^ _1003_/CK (DFF_X1)
+  -0.03588    9.96412   library setup time
+              9.96412   data required time
+---------------------------------------------------------------
+              9.96412   data required time
+             -2.13015   data arrival time
+---------------------------------------------------------------
+              7.83397   slack (MET)
+
+

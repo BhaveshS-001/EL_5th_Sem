@@ -1,0 +1,48 @@
+    Completing 10% with 0 violations.
+    Completing 20% with 0 violations.
+    Completing 30% with 46 violations.
+    Completing 40% with 46 violations.
+    Completing 50% with 46 violations.
+    Completing 60% with 75 violations.
+    Completing 70% with 75 violations.
+    Completing 80% with 125 violations.
+    Completing 90% with 125 violations.
+    Completing 100% with 172 violations.
+[INFO DRT-0199]   Number of violations = 210.
+    Completing 10% with 210 violations.
+    Completing 20% with 210 violations.
+    Completing 30% with 213 violations.
+    Completing 40% with 213 violations.
+    Completing 50% with 213 violations.
+    Completing 60% with 175 violations.
+    Completing 70% with 175 violations.
+    Completing 80% with 174 violations.
+    Completing 90% with 174 violations.
+    Completing 100% with 61 violations.
+[INFO DRT-0199]   Number of violations = 61.
+    Completing 10% with 61 violations.
+    Completing 20% with 61 violations.
+    Completing 30% with 62 violations.
+    Completing 40% with 62 violations.
+    Completing 50% with 62 violations.
+    Completing 60% with 48 violations.
+    Completing 70% with 48 violations.
+    Completing 80% with 48 violations.
+    Completing 90% with 48 violations.
+    Completing 100% with 53 violations.
+[INFO DRT-0199]   Number of violations = 53.
+    Completing 10% with 53 violations.
+    Completing 20% with 53 violations.
+    Completing 30% with 36 violations.
+    Completing 40% with 36 violations.
+    Completing 50% with 36 violations.
+    Completing 60% with 29 violations.
+    Completing 70% with 29 violations.
+    Completing 80% with 14 violations.
+    Completing 90% with 14 violations.
+    Completing 100% with 0 violations.
+[INFO DRT-0199]   Number of violations = 0.
+Average IR drop  : 9.94e-05 V
+Worstcase IR drop: 2.26e-04 V
+worst slack 7.83
+worst slack 0.07
