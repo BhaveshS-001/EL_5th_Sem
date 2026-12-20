@@ -12,7 +12,7 @@ On a fresh checkout from this directory use the following commands to copy
 the results without switching the source branch.
 
 ```sh
-git archive --format=zip -o results.zip thermotwin-results
+git -C ../.. -c core.autocrlf=false archive --format=zip -o 'datacenter cooling/workbench/results.zip' thermotwin-results
 unzip -o results.zip -d out
 ```
 
