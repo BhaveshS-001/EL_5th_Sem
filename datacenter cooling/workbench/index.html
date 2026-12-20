@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ThermoTwin | Rack lab</title>
 <style>
@@ -12,7 +12,7 @@ b{font-size:24px;display:block}#map{display:grid;grid-template-columns:repeat(4,
 svg,input{width:100%}strong{color:#70e5c0}
 </style>
 <small>THERMOTWIN &nbsp; / &nbsp; IMMERSION LAB &nbsp; / &nbsp; REDUCED MODEL</small>
-<h1>Rack stress test</h1>
+<h1>Rack stress test</h1><p><a style="color:#70e5c0" href="studio.html">3D cooling hall ↗</a> &nbsp; · &nbsp; <a style="color:#70e5c0" href="out/ThermoTwin.pdf">Engineering report ↗</a> &nbsp; · &nbsp; <a style="color:#70e5c0" href="out/scenarios.csv">60-case matrix ↓</a></p>
 <nav><label>Fault<select id="fault"></select></label><label>Control<select id="control"></select></label>
 <label>Coolant<select id="fluid"></select></label><label>Burst (kW)<select id="peak"></select></label>
 <button id="save">Export trace ↓</button></nav>
@@ -42,7 +42,7 @@ function redraw(){
  opts.peak*=1000
  const result=simulate(opts),s=result.summary
  rows=result.rows
- el('stats').innerHTML=[['Peak junction',s.maxJ.toFixed(2)+' °C'],['Peak bath',s.maxB.toFixed(2)+' °C'],['Trip',s.trip<0?'None':s.trip+' s'],['IT energy',s.it.toFixed(2)+' kWh'],['Cooling',s.cooling.toFixed(2)+' kWh']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
+ el('stats').innerHTML=[['Peak junction',s.maxJ.toFixed(2)+' °C'],['Peak bath',s.maxB.toFixed(2)+' °C'],['Trip',s.trip<0?'None':s.trip+' s'],['Demand served',s.served_pct.toFixed(1)+'%'],['IT energy',s.it.toFixed(2)+' kWh'],['Cooling',s.cooling.toFixed(2)+' kWh']].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
  el('plot').innerHTML='<rect x="226" width="186" height="230" fill="#ffffff08"/>'+[30,50,75,82].map(v=>'<text x="5" y="'+(304-v*3)+'" fill="#aac">'+v+'</text><path stroke="#395065" d="M40 '+(300-v*3)+'h560"/>').join('')+
  ['hot','b'].map((k,i)=>'<polyline fill="none" stroke="'+(i?'#89baff':'#70e5c0')+'" stroke-width="2" points="'+rows.map(r=>[40+r.t*.31,300-r[k]*3].join(',')).join(' ')+'"/>').join('')+'<rect id="cursor" width="1" height="234" fill="white"/>'
  inspect()

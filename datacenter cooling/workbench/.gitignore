@@ -1,1 +1,5 @@
 out/
+*.kicad_prl
+__pycache__/
+.review/
+results.zip

@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThermoTwin · Immersion hall</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091823;color:#ebf6f5;font:15px system-ui}main{max-width:1440px;margin:auto;padding:24px 4%}
+nav,footer,.bar,.metrics{display:flex;gap:16px;align-items:center;flex-wrap:wrap}nav{justify-content:space-between;margin-bottom:24px}
+a{color:#98d5d7;text-decoration:none}nav b{letter-spacing:2px}small{font-size:12px;letter-spacing:1px;color:#99b5c3}
+h1{font-size:clamp(24px,3vw,40px);margin:5px 0 14px}button,select{font:inherit;color:#eaf3f6;background:#163347;border:1px solid #426277;padding:10px 14px;border-radius:8px;cursor:pointer}button:hover{background:#25536b}
+#view{height:clamp(340px,54vh,770px);position:relative;background:radial-gradient(#254759,#0a1e2a);border:1px solid #2d485a;border-radius:16px;overflow:hidden}canvas{display:block;width:100%;height:100%}
+.metrics{margin:12px 0;gap:3vw}.metrics b{display:block;font-size:22px;font-weight:550}
+#tag,.keys{position:absolute;left:16px;top:14px;background:#071924db;border-radius:6px;padding:8px 12px;pointer-events:none}.keys{top:auto;bottom:12px;font-size:13px}
+#run{color:#071924;background:#70ebce;font-weight:600;min-width:94px}input{flex:1;accent-color:#70ebce;min-width:130px}
+.bar{justify-content:space-between}footer{margin-top:15px}p{color:#b0c9d3;line-height:1.5}#status{color:#7bead0}
+</style>
+<main><nav><b>THERMOTWIN <span style="color:#64d8c9">/ 06</span></b><div><a href="index.html">Rack lab</a>　<a href="out/ThermoTwin.pdf">Report ↗</a>　<a href="out/engineering.pdf">PCB &amp; floorplan ↗</a></div></nav>
+<div class="bar"><div><small>12 × 8 m &nbsp; / &nbsp; SIX IMMERSION TANKS</small><h1>Cooling hall</h1></div>
+<div><select aria-label="Scenario" id="scenario"><option value="pump">Pump loss</option><option value="standby">Standby after 1 s</option><option value="healthy">Normal operation</option><option value="exchanger">Exchanger loss</option><option value="blockage">Flow blockage</option></select>
+<button id="plan">Plan</button> <button id="iso">Overview</button> <button id="detail">Tank</button></div></div>
+<div class="metrics" id="metrics"></div>
+<div id="view"><div id="tag">Drag to orbit · Scroll to zoom</div><div class="keys"><span style="color:#39e1e1">● Supply</span>　<span style="color:#ffa579">● Return</span>　Yellow lines mark the service aisle</div></div>
+<footer><button id="run">Play</button><button id="event">Fault −5 s</button><input id="time" type="range" min="0" max="1799" value="595" aria-label="Time in seconds"><b id="clock"></b><select id="rate" aria-label="Playback speed"><option>1</option><option>10</option><option>60</option></select> ×</footer>
+<p id="insight"></p><small>One rack trace repeated across six tanks. Flow markers illustrate direction. No room-scale CFD.</small></main>
+<script src="../immersion_cooling/web_app/vendor/three.min.js"></script>
+<script src="../immersion_cooling/web_app/vendor/OrbitControls.js"></script>
+<script src="model.js"></script><script src="facility.js"></script>
+<script>
+const $=id=>document.getElementById(id),view=$('view'),scene=new THREE.Scene()
+const camera=new THREE.PerspectiveCamera(34,1,.05,100),renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));view.appendChild(renderer.domElement)
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap
+const ctrl=new THREE.OrbitControls(camera,renderer.domElement)
+ctrl.maxPolarAngle=1.5;ctrl.maxDistance=35;ctrl.minDistance=1.4
+scene.add(new THREE.HemisphereLight(0xf2ffff,0x99aabd,.60))
+const sun=new THREE.DirectionalLight(0xfff6eb,.55);sun.position.set(5,12,7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15});sun.shadow.normalBias=.012;scene.add(sun)
+const parts=facility(),beacons=[],pumps=[],markers=[]
+for(const a of parts){
+ const m=new THREE.MeshStandardMaterial({color:a.name==='slab'?0x5f7888:a.color,roughness:.6,metalness:.18,transparent:a.name==='bath',opacity:a.name==='bath'?.52:1})
+ const o=new THREE.Mesh(new THREE.BoxGeometry(a.w,a.h,a.d),m)
+ o.castShadow=a.name!=='bath'&&a.name!=='slab';o.receiveShadow=true;o.position.set(a.x+a.w/2,a.z+a.h/2,8-a.y-a.d/2);scene.add(o)
+ if(['wall','CDU','rack','end','plinth','pump','slab'].includes(a.name))o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry),new THREE.LineBasicMaterial({color:0x36536b})))
+ if(a.name==='beacon')beacons.push(o)
+ if(a.name==='pump')pumps.push(o)
+ if(a.name==='main')for(let i=0;i<8;i++){
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(.067,10,8),new THREE.MeshBasicMaterial({color:0xffffff}))
+  dot.position.copy(o.position);scene.add(dot);markers.push([dot,i,a.z<.5?-1:1])
+ }
+}
+function look(p,t){camera.position.set(...p);ctrl.target.set(...t);ctrl.update()}
+$('iso').onclick=()=>look([14.5,12.8,17.8],[6,0,4.7])
+$('plan').onclick=()=>look([6,16,4.01],[6,0,4])
+$('detail').onclick=()=>look([3.2,2.7,8],[2,.66,6.1])
+$('iso').click()
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+onresize=resize;resize()
+let trace,playing=false,t=595,last=performance.now(),prev=-1
+function load(){
+ const f=$('scenario').value
+ trace=simulate({fault:f==='standby'?'pump':f,standby:f==='standby'?1:Infinity})
+ $('insight').textContent=({pump:'At 600 s circulation stops. Compare with standby after 1 s to see the effect of restoring flow.',standby:'A second pump restores commanded flow instantly after a 1 s delay. Real ramp-up and valve dynamics need testing.',healthy:'The 65 kW burst runs from 300 to 1500 s. The simulated controller throttles above 75 °C.',exchanger:'The bath can overheat while fluid is still moving. Check independent bath and heat-rejection sensors.',blockage:'A partial obstruction leaves 25% of commanded flow. Compare requested and measured flow.'})[f]
+ prev=-1;paint()
+}
+function paint(){
+ const k=Math.floor(t),r=trace.rows[k],trip=trace.summary.trip>=0&&t>=trace.summary.trip
+ if(prev!==k){
+ prev=k;$('time').value=k;$('clock').textContent=String(Math.floor(k/60)).padStart(2,'0')+':'+String(k%60).padStart(2,'0')
+ $('metrics').innerHTML=[['JUNCTION',r.hot.toFixed(1)+' °C'],['BATH',r.b.toFixed(1)+' °C'],['FLOW',r.flow.toFixed(2)+' kg/s'],['IT POWER',(r.power/1000).toFixed(1)+' kW'],['STATE',trip?'Latched off':r.flow===0?'No flow':r.hot>=75?'Throttled':'Running']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')
+ for(const o of beacons)o.material.color.set(trip?0xff2828:r.hot>=75?0xffb43b:0x08c9a1)
+ const standby=$('scenario').value==='standby'&&t>=601&&t<1200
+ pumps.forEach((o,i)=>o.material.color.set(!r.flow?0xb94335:i===Number(standby)?0x13c6bd:0x50657a))
+ }
+ for(const [dot,i,d] of markers){dot.visible=r.flow>0;dot.position.x=1.75+((i/8+d*t*.09+200)%1)*8.45}
+}
+$('scenario').onchange=load;$('time').oninput=()=>{t=+$('time').value;paint()}
+$('event').onclick=()=>{t=595;paint()}
+$('run').onclick=()=>{if(t>=1799)t=0;playing=!playing;$('run').textContent=playing?'Pause':'Play'}
+function animate(now){
+ if(playing){t=Math.min(1799,t+Math.min(.1,(now-last)/1000)*Number($('rate').value));if(t>=1799){playing=false;$('run').textContent='Play'}}
+ last=now;paint();renderer.render(scene,camera);requestAnimationFrame(animate)
+}
+load();requestAnimationFrame(animate)
+</script></html>

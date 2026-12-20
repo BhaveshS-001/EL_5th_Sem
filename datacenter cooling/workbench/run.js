@@ -8,7 +8,7 @@ function csv(name,rows){
 const scenarios=[]
 for(const fluid of Object.keys(fluids)) for(const control of ['fixed','PID','preview']) for(const fault of faults){
   const {summary:s,rows}=simulate({fluid,control,fault})
-  assert(s.residual<1e-6 && s.it>0 && s.cooling>0)
+  assert(s.served_pct>0 && s.served_pct<=100); assert(s.residual<1e-6 && s.it>0 && s.cooling>0)
   assert(rows.every(r=>r.flow>=0&&r.flow<=2.5&&(s.trip<0||r.t<s.trip||r.power===0)))
   if(fluid==='EC100'&&control==='PID'){
     if(fault==='healthy')assert.equal(s.trip,-1)

@@ -1,4 +1,4 @@
-a=readmatrix('out/benchmark.csv','NumHeaderLines',1);
+a=dlmread('out/benchmark.csv',',',1,0);
 j=40*ones(1,16); b=35; x=30; worst=0;
 for i=1:size(a,1)
     worst=max(worst,max(abs([j,b,x]-a(i,[11:26,3,4]))));
@@ -9,4 +9,11 @@ for i=1:size(a,1)
     b=b+(sum(q)-h-14.3*(b-a(i,9)))/(810*.65*2150);
 end
 assert(worst<1e-8)
-writetable(table(worst),'out/MATLAB_validation.csv')
+if exist('OCTAVE_VERSION','builtin')
+    dest='out/Octave_validation.csv';
+else
+    dest='out/MATLAB_validation.csv';
+end
+fid=fopen(dest,'w');
+fprintf(fid,'max_error_C\n%.16e\n',worst);
+fclose(fid);
