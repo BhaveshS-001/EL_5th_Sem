@@ -68,3 +68,45 @@ element averages from the symmetry centre to the outer edge.
 increments to assumed exponents 1, 1.5 and 2. This is a sensitivity index
 only. No material endurance curve, viscoplastic dwell model, crack growth
 law or physical failure test was available. The exponent is uncalibrated.
+
+## Field transfer and boiling refinement
+
+[Comparison report](out/refinement.pdf) · [Wall-boiling animation](out/wall_boiling.gif)
+
+After the base studies, run these commands in the same Debian environment.
+
+```sh
+python3 refine.py
+python3 transfer.py
+python3 review_refinement.py
+```
+
+The boiling comparison changes one control group at a time. One run uses a
+30 by 90 grid with the original time controls. The other keeps 24 by 72
+cells and halves the Courant cap from 0.2 to 0.1 and maximum time step
+from 2 ms to 1 ms. These are adaptive limits, not fixed step sizes.
+The animation shows the six columns nearest the heated wall at 50 ms
+intervals. Colours show gas volume fraction on a fixed scale. The plotted
+domain is stretched to show the boundary layer. The 0.4 s peak is 52.83%
+for the finer mesh and 53.08% for tighter time limits. Neither run
+establishes grid or time independence. The animation shows Eulerian gas
+fraction rather than individually resolved bubbles.
+
+The package comparison uses a one-way transfer from the existing steady
+oil-duct model. Three independent 8 mm long virtual coupons sample axial
+intervals 0-8, 16-24 and 32-40 mm. Interpolation is trilinear at solid nodes
+with coordinates clamped to the outermost cell centres. The mechanical
+thickness axis reverses the thermal axis. A half-width model preserves
+transverse symmetry but allows axial gradients. Two vertical constraints
+on its centreline and one axial constraint remove the remaining rigid modes.
+These are free coupon sections without mechanical coupling to adjacent
+sections. The fourth case applies the global peak uniformly.
+
+Each coupon uses eight elements along its full length and eight across
+the half width. Compare within this group, since the original quarter
+model had different axial resolution. Five cycles alternate between
+30 C and the mapped hot state. The downstream 1 by 1 mm corner increments
+are 0.0501%, 0.0590% and 0.0634% on cycle five, versus 0.0638% for the
+uniform case. These are simulated equivalent plastic strain increments.
+The study excludes thermal ramp dynamics, solder creep and damage evolution.
+Do not convert these ratios directly to fatigue life.

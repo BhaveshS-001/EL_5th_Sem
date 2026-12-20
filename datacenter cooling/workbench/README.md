@@ -1,5 +1,7 @@
 # ThermoTwin design workbench
 
+[Field transfer and refinement](out/refinement.pdf) · [Boiling playback](out/wall_boiling.gif)
+
 [Thermal studies](STUDIES.md) · [CHT, boiling and package cycling report](out/thermal_studies.pdf)
 
 Open **studio.html** in a WebGL-capable browser for the six-tank facility.
