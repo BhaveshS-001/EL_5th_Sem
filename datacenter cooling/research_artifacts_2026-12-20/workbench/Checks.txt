@@ -1,0 +1,6 @@
+2048 MAC samples match
+Power, placement count and connector count verified
+30 monotone delay sweeps
+Surrogate samples, MAE, RMSE and maximum error 4096 0.08629104431983069 0.22261692393212698 1.3658739750000137
+Cycle 5 ratio 15.417504681518237
+Solver table sizes checked
