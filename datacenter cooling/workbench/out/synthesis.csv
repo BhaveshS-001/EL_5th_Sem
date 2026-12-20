@@ -1,0 +1,11 @@
+gate,count
+$_ANDNOT_,142
+$_AND_,50
+$_NAND_,37
+$_NOR_,12
+$_NOT_,18
+$_ORNOT_,14
+$_OR_,58
+$_SDFF_PP0_,24
+$_XNOR_,35
+$_XOR_,120
